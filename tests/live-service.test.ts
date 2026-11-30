@@ -15,7 +15,7 @@ const T0 = 1_800_000_000_000;
 const SECRET_RAW = Buffer.from("test-signing-secret");
 const ENV = {
   RESEND_API_KEY: "re_x", EMAIL_FROM: "Basil <hi@x.com>", RESEND_INBOUND_DOMAIN: "in.example.com", RESEND_WEBHOOK_SECRET: "whsec_" + SECRET_RAW.toString("base64"),
-  SUPABASE_URL: "https://s.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "k", ANTHROPIC_API_KEY: "a", ADMIN_TOKEN: "t", CRON_SECRET: "c",
+  DATABASE_URL: "postgres://u:p@h/db", GEMINI_API_KEY: "g", ADMIN_TOKEN: "t", CRON_SECRET: "c",
 };
 const EVENT = { event_id: "EV-01", event_name: "Dinner", venue_capacity: 10, host_email: "host@x.com", reminder_gap_minutes: 10, rsvp_window_minutes: 60 };
 const guests = (...specs: [string, boolean?][]) => specs.map(([id, vip], i) => ({ row: i + 2, guest_id: id, name: `Guest ${id}`, email: `${id.toLowerCase()}@guests.com`, vip: !!vip, hasError: false }));
@@ -110,7 +110,7 @@ describe("createEvent / deleteEvent", () => {
 });
 
 describe("startEvent: no fake success when credentials are missing", () => {
-  for (const missing of ["RESEND_API_KEY", "EMAIL_FROM", "RESEND_INBOUND_DOMAIN", "RESEND_WEBHOOK_SECRET", "ANTHROPIC_API_KEY"]) {
+  for (const missing of ["RESEND_API_KEY", "EMAIL_FROM", "RESEND_INBOUND_DOMAIN", "RESEND_WEBHOOK_SECRET", "GEMINI_API_KEY"]) {
     it(`refuses without ${missing}, sends nothing, does not start`, async () => {
       const w = world({ env: { ...ENV, [missing]: undefined } });
       await createEvent(w.deps, { event: EVENT, guests: w.gs });
@@ -311,10 +311,10 @@ describe("inbound replies", () => {
     expect(await guest(w, "G001")).toMatchObject({ status: "ATTENDING", seats: 3 });
     expect((await w.store.listInbound({ statuses: ["pending"] }))).toHaveLength(0);
   });
-  it("missing ANTHROPIC_API_KEY / Resend fetch failure queue the reply instead of faking a result", async () => {
+  it("missing GEMINI_API_KEY / Resend fetch failure queue the reply instead of faking a result", async () => {
     const w = await started({ withAi: false });
     expect((await inbound(w, "m1", "g001@guests.com", "count me in with 2")).status).toBe("deferred");
-    expect((await w.store.listInbound({ statuses: ["pending"] }))[0].note).toMatch(/ANTHROPIC_API_KEY/);
+    expect((await w.store.listInbound({ statuses: ["pending"] }))[0].note).toMatch(/GEMINI_API_KEY/);
     w.fetcher.fail = true;
     expect((await inbound(w, "m2", "g002@guests.com", "x")).status).toBe("deferred");
     expect((await state(w)).guests.every((g) => g.status === "PENDING")).toBe(true);

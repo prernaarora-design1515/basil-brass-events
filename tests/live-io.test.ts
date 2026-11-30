@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { ResendSender } from "../src/lib/live/email";
-import { AnthropicClient } from "../src/lib/live/ai";
+import { GeminiClient, toGeminiSchema, RSVP_SCHEMA } from "../src/lib/live/ai";
 import { ResendInboundFetcher, authFailure, bareEmail, parseResendEvent, verifySvixSignature } from "../src/lib/live/webhook";
 import { extractReplyText, stripQuoted, htmlToText } from "../src/lib/live/replyText";
 import { checkAdmin, checkCron } from "../src/lib/live/auth";
@@ -132,39 +132,72 @@ describe("reply text extraction", () => {
   });
 });
 
-describe("AnthropicClient", () => {
-  it("forces the tool call and returns its input", async () => {
-    const f = vi.fn().mockResolvedValue(res(200, { content: [{ type: "text", text: "x" }, { type: "tool_use", name: "record_rsvp", input: { a: 1 } }] }));
-    const r = await new AnthropicClient({ apiKey: "sk", model: "m", fetchImpl: f as never }).callTool({ system: "s", user: "u", toolName: "record_rsvp", toolDescription: "d", schema: {} });
+describe("GeminiClient", () => {
+  const args = { system: "sys", user: "u", toolName: "record_rsvp", toolDescription: "d", schema: RSVP_SCHEMA };
+  const ok = (parts: unknown[]) => res(200, { candidates: [{ content: { parts } }] });
+  it("forces the function call, sends the key in a header (never the URL) and returns the args", async () => {
+    const f = vi.fn().mockResolvedValue(ok([{ text: "thinking" }, { functionCall: { name: "record_rsvp", args: { a: 1 } } }]));
+    const r = await new GeminiClient({ apiKey: "gem-key", model: "gemini-x", fetchImpl: f as never }).callTool(args);
     expect(r).toEqual({ ok: true, input: { a: 1 } });
-    const init = f.mock.calls[0][1];
-    expect(init.headers["x-api-key"]).toBe("sk");
-    expect(JSON.parse(init.body).tool_choice).toEqual({ type: "tool", name: "record_rsvp" });
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-x:generateContent");
+    expect(url).not.toContain("gem-key");
+    expect(init.headers["x-goog-api-key"]).toBe("gem-key");
+    const body = JSON.parse(init.body);
+    expect(body.toolConfig.functionCallingConfig).toEqual({ mode: "ANY", allowedFunctionNames: ["record_rsvp"] });
+    expect(body.systemInstruction.parts[0].text).toBe("sys");
+    expect(body.contents[0].parts[0].text).toBe("u");
+    expect(body.generationConfig.temperature).toBe(0);
+  });
+  it("sends a schema Gemini accepts: nullable flag, no type arrays, no additionalProperties", async () => {
+    const f = vi.fn().mockResolvedValue(ok([{ functionCall: { name: "record_rsvp", args: {} } }]));
+    await new GeminiClient({ apiKey: "k", model: "m", fetchImpl: f as never }).callTool(args);
+    const params = JSON.parse(f.mock.calls[0][1].body).tools[0].functionDeclarations[0].parameters;
+    expect(params.properties.plus_ones).toMatchObject({ type: "integer", nullable: true });
+    expect(JSON.stringify(params)).not.toMatch(/additionalProperties|"type":\[/);
+    expect(params.required).toContain("attendance");
+  });
+  it("toGeminiSchema converts recursively without mutating its input", () => {
+    const src = { type: "object", additionalProperties: false, properties: { x: { type: ["integer", "null"] }, y: { type: "array", items: { type: ["string", "null"] } } } };
+    const frozen = JSON.stringify(src);
+    expect(toGeminiSchema(src)).toEqual({ type: "object", properties: { x: { type: "integer", nullable: true }, y: { type: "array", items: { type: "string", nullable: true } } } });
+    expect(JSON.stringify(src)).toBe(frozen);
   });
   it("reports failures as ok:false with retryability, without leaking the key", async () => {
-    const run = (s: number) => new AnthropicClient({ apiKey: "sk-leak", model: "m", fetchImpl: (async () => res(s, {})) as never }).callTool({ system: "", user: "", toolName: "record_rsvp", toolDescription: "", schema: {} });
-    expect(await run(401)).toMatchObject({ ok: false, retryable: false });
-    expect(await run(529)).toMatchObject({ ok: false, retryable: true });
-    expect(JSON.stringify(await run(401))).not.toContain("sk-leak");
-    const none = await new AnthropicClient({ apiKey: "k", model: "m", fetchImpl: (async () => res(200, { content: [] })) as never }).callTool({ system: "", user: "", toolName: "record_rsvp", toolDescription: "", schema: {} });
-    expect(none).toMatchObject({ ok: false });
+    const run = (s: number) => new GeminiClient({ apiKey: "gem-leak", model: "m", fetchImpl: (async () => res(s, { error: { message: "API key not valid gem-leak" } })) as never }).callTool(args);
+    expect(await run(400)).toMatchObject({ ok: false, retryable: false });
+    expect((await run(403) as { error: string }).error).toMatch(/GEMINI_API_KEY/);
+    expect((await run(404) as { error: string }).error).toMatch(/GEMINI_MODEL/);
+    expect(await run(429)).toMatchObject({ ok: false, retryable: true });
+    expect(await run(503)).toMatchObject({ ok: false, retryable: true });
+    expect(JSON.stringify(await run(400))).not.toContain("gem-leak");
+  });
+  it("no function call / safety block / network error are failures, never a guessed answer", async () => {
+    const mk = (r: () => Promise<Response>) => new GeminiClient({ apiKey: "k", model: "m", fetchImpl: r as never }).callTool(args);
+    expect(await mk(async () => ok([{ text: "I think they are coming" }]))).toMatchObject({ ok: false, retryable: true });
+    expect(await mk(async () => ok([{ functionCall: { name: "other_tool", args: {} } }]))).toMatchObject({ ok: false });
+    expect(await mk(async () => res(200, { promptFeedback: { blockReason: "SAFETY" } }))).toMatchObject({ ok: false, retryable: false });
+    expect(await mk(async () => { throw new Error("offline"); })).toMatchObject({ ok: false, retryable: true });
   });
 });
 
 describe("config & auth", () => {
   it("status lists missing variable NAMES and never values", () => {
-    const c = getConfig({ RESEND_API_KEY: "re_topsecret", ADMIN_TOKEN: "tok" });
+    const c = getConfig({ RESEND_API_KEY: "re_topsecret", ADMIN_TOKEN: "tok", DATABASE_URL: "postgres://u:dbpass@h/db" });
     const s = integrationStatus(c);
     expect(s.emailSending.ready).toBe(false);
     expect(s.emailSending.missing).toEqual(["EMAIL_FROM", "RESEND_INBOUND_DOMAIN"]);
-    expect(s.supabase.missing).toEqual(["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]);
+    expect(s.database.ready).toBe(true);
+    expect(s.ai.missing).toEqual(["GEMINI_API_KEY"]);
+    expect(JSON.stringify(s)).not.toContain("dbpass");
     expect(JSON.stringify(s)).not.toContain("re_topsecret");
     expect(s.adminAuth.ready).toBe(true);
   });
   it("blank env vars count as missing; model has a default", () => {
     const c = getConfig({ RESEND_API_KEY: "   " });
     expect(c.resendApiKey).toBeUndefined();
-    expect(c.anthropicModel).toBeTruthy();
+    expect(c.geminiModel).toBeTruthy();
+    expect(getConfig({ GEMINI_MODEL: " gemini-custom " }).geminiModel).toBe("gemini-custom");
   });
   it("reply address round-trips", () => {
     const a = replyAddressFor("EV-01", "in.resend.app");
