@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { Guest, Issue, ParseResult } from "@/lib/types";
+import RsvpSimulator from "@/components/RsvpSimulator";
 
 function Stat({ label, value, tone = "default" }: { label: string; value: React.ReactNode; tone?: "default" | "gold" }) {
   return (
@@ -94,6 +95,7 @@ export default function Home() {
   const [result, setResult] = useState<ParseResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [uploadId, setUploadId] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function upload(file: File) {
@@ -114,6 +116,7 @@ export default function Home() {
         };
       }
       setResult(data);
+      setUploadId((n) => n + 1);
     } catch {
       setResult({
         valid: false, fileName: file.name, event: null, guests: [],
@@ -134,9 +137,9 @@ export default function Home() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div>
             <h1 className="text-lg font-semibold text-white">Basil <span className="text-amber-400">&amp;</span> Brass Events</h1>
-            <p className="text-xs text-emerald-200">RSVP Manager · Milestone 1: upload &amp; validation</p>
+            <p className="text-xs text-emerald-200">RSVP Manager · Milestone 2: RSVP engine</p>
           </div>
-          <span className="rounded-full bg-emerald-800 px-3 py-1 text-xs text-emerald-100">No emails are sent in this milestone</span>
+          <span className="rounded-full bg-emerald-800 px-3 py-1 text-xs text-emerald-100">Simulation only: no emails are sent</span>
         </div>
       </header>
 
@@ -162,7 +165,8 @@ export default function Home() {
             </button>
             <input ref={inputRef} data-testid="file-input" type="file" accept=".xlsx" className="hidden"
               onChange={(ev) => { const f = ev.target.files?.[0]; if (f) upload(f); }} />
-            <p className="mt-3 text-xs text-stone-500">Needs a <b>Guests</b> sheet (guest_id, name, email, vip) and an <b>Event</b> sheet (one row).</p>
+            <p className="mt-3 text-xs text-stone-500">Want a tight venue to test capacity and the waitlist? <a className="underline" href="/samples/BasilBrass_Demo_Capacity.xlsx" download>Download the demo file</a> (12 test guests, capacity 10).</p>
+            <p className="mt-1 text-xs text-stone-500">Needs a <b>Guests</b> sheet (guest_id, name, email, vip) and an <b>Event</b> sheet (one row).</p>
           </div>
         </Card>
 
@@ -232,6 +236,14 @@ export default function Home() {
                     </ul>
                   )}
                 </Card>
+              </div>
+            )}
+
+            {result.valid && result.event ? (
+              <RsvpSimulator key={uploadId} event={result.event} guests={result.guests} />
+            ) : (
+              <div className="rounded-xl border border-stone-200 bg-stone-100 px-5 py-4 text-sm text-stone-600">
+                The RSVP engine stays locked until the file is valid. Fix the errors above and upload again.
               </div>
             )}
           </>
