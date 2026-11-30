@@ -19,6 +19,6 @@ async function handle(req: Request) {
   }
 }
 
-// Vercel Cron issues GET; Supabase pg_cron / external schedulers can use POST.
+// Vercel Cron issues GET; an external scheduler (cron-job.org, GitHub Actions, ...) can use POST.
 export const GET = handle;
 export const POST = handle;
