@@ -101,3 +101,12 @@ describe("interpretReply (rule-based fallback)", () => {
     expect(interpretReply("Yes!").raw_text).toBe("Yes!");
   });
 });
+
+describe("'no' used inside a non-answer is not a decline", () => {
+  it("'no idea' / 'no clue' / 'dunno' are hedges, never a NO", () => {
+    for (const t of ["no idea honestly", "No clue yet", "dunno", "I have no idea if I can come"]) expect(interpretReply(t).attendance).toBe("MAYBE");
+  });
+  it("real declines are unaffected", () => {
+    for (const t of ["no", "No, thanks", "Sorry, can't make it"]) expect(interpretReply(t).attendance).toBe("NO");
+  });
+});

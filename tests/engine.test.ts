@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   applyReply, canContact, closeWindow, createEngine, finalReport, formatLine, getDueActions, markEmailSent,
-  startCampaign, summarize,
+  recordSendFailure, startCampaign, summarize,
 } from "../src/lib/engine/engine";
 import type { EngineState, RsvpInput } from "../src/lib/engine/types";
 
@@ -213,13 +213,15 @@ describe("ambiguous replies", () => {
     s = reply(s, "G1", yes(1), 3).state;
     expect(st(s, "G1")).toMatchObject({ status: "ATTENDING", seats: 2, clarification: "RESOLVED" });
   });
-  it("never answers the clarification => counted as not attending at the deadline (not NO_REPLY, not escalated)", () => {
-    let s = setup([mk("V", true)]);
-    s = reply(s, "V", { attendance: "MAYBE" }, 1).state;
-    s = markEmailSent(s, "V", "CLARIFICATION", at(2)).state;
+  it("never answers the clarification => counted as not attending at the deadline, flagged unclear (a non-VIP is not escalated)", () => {
+    let s = setup([mk("N"), mk("V", true)]);
+    for (const id of ["N", "V"]) {
+      s = reply(s, id, { attendance: "MAYBE" }, 1).state;
+      s = markEmailSent(s, id, "CLARIFICATION", at(2)).state;
+    }
     s = closeWindow(s, at(45)).state;
-    expect(st(s, "V")).toMatchObject({ status: "DECLINED", resolution: "UNCLEAR_UNRESOLVED", seats: 0 });
-    expect(s.escalations).toEqual([]);
+    expect(st(s, "N")).toMatchObject({ status: "DECLINED", resolution: "UNCLEAR_UNRESOLVED", seats: 0, unclear: true });
+    expect(s.escalations.map((e) => [e.guest_id, e.reason])).toEqual([["V", "VIP_UNCLEAR"]]);
   });
   it("an unclear follow-up after a clear answer does not erase the clear answer", () => {
     let s = setup([mk("G1")]);
@@ -348,8 +350,12 @@ describe("deadline + VIP non-response", () => {
     s = reply(s, "A", yes(0), 1).state;
     s = reply(s, "B", yes(0), 2).state;
     s = closeWindow(s, at(45)).state;
-    expect(getDueActions(s, at(46))).toEqual([{ guest_id: "B", kind: "WAITLIST_NOTICE" }]);
+    expect(getDueActions(s, at(46))).toEqual([
+      { guest_id: "A", kind: "CONFIRMATION" },
+      { guest_id: "B", kind: "WAITLIST_NOTICE" },
+    ]);
     s = markEmailSent(s, "B", "WAITLIST_NOTICE", at(46)).state;
+    s = markEmailSent(s, "A", "CONFIRMATION", at(46)).state;
     expect(getDueActions(s, at(47))).toEqual([]);
     expect(markEmailSent(s, "B", "WAITLIST_NOTICE", at(47)).ok).toBe(false);
   });
@@ -468,7 +474,13 @@ describe("invariants (randomised)", () => {
       // a waitlisted VIP implies no non-VIP seated whose seats the VIP could have used ... checked via determinism:
       const closed = closeWindow(s, at(45)).state;
       expect(summarize(closed).seatsUsed).toBeLessThanOrEqual(cap);
-      for (const e of closed.escalations) expect(closed.guests.find((g) => g.guest_id === e.guest_id)).toMatchObject({ vip: true, status: "NO_REPLY" });
+      for (const e of closed.escalations) {
+        const g = closed.guests.find((x) => x.guest_id === e.guest_id)!;
+        expect(g.vip).toBe(true);
+        expect(e.reason === "VIP_NO_REPLY" ? g.status === "NO_REPLY" : g.unclear && g.status === "DECLINED").toBe(true);
+      }
+      // seats of any ATTENDING guest are never zero and DECLINED/NO_REPLY/PENDING guests never hold seats
+      for (const g of closed.guests) if (g.status !== "ATTENDING") expect(g.seats).toBe(0);
     }
   });
   it("allocation depends only on the final answers + reply order, not on how many updates happened", () => {
@@ -484,5 +496,140 @@ describe("invariants (randomised)", () => {
     s2 = reply(s2, "A", yes(1), 4).state;
     s2 = reply(s2, "B", yes(1), 5).state;
     expect(s1.guests.map((g) => [g.guest_id, g.status, g.seats])).toEqual(s2.guests.map((g) => [g.guest_id, g.status, g.seats]));
+  });
+});
+
+
+// ======================= M3: the four agreed engine decisions =======================
+describe("decision 1: missing plus-one info defaults to 0 but is flagged", () => {
+  it("counts 0, flags it in the summary, and a stated 0 is NOT flagged", () => {
+    let s = setup([mk("A"), mk("B")]);
+    s = reply(s, "A", { attendance: "YES" }, 1).state;
+    s = reply(s, "B", { attendance: "YES", plus_ones: 0 }, 2).state;
+    expect(st(s, "A")).toMatchObject({ seats: 1, plusOnes: 0, plusOnesSpecified: false });
+    expect(st(s, "B")).toMatchObject({ seats: 1, plusOnes: 0, plusOnesSpecified: true });
+    expect(summarize(s).plusOnesUnspecified).toBe(1);
+  });
+});
+
+describe("decision 2: VIPs with no valid response at the deadline are escalated (silent OR unresolved)", () => {
+  it("escalates a silent VIP, a VIP unclear after clarification, and a VIP never clarified; not responders, not opt-outs", () => {
+    const guests = [mk("V1", true), mk("V2", true), mk("V3", true), mk("V4", true), mk("V5", true), mk("V6", true), mk("N1")];
+    let s = setup(guests);
+    // V2: unclear -> clarification sent -> unclear again (resolved early as not attending)
+    s = reply(s, "V2", { attendance: "MAYBE" }, 1).state;
+    s = markEmailSent(s, "V2", "CLARIFICATION", at(2)).state;
+    s = reply(s, "V2", { attendance: "UNCLEAR" }, 3).state;
+    // V3: unclear, clarification sent, never answers
+    s = reply(s, "V3", { attendance: "MAYBE" }, 4).state;
+    s = markEmailSent(s, "V3", "CLARIFICATION", at(5)).state;
+    // V4 attends, V5 declines, V6 opts out
+    s = reply(s, "V4", yes(0), 6).state;
+    s = reply(s, "V5", { attendance: "NO" }, 7).state;
+    s = reply(s, "V6", { attendance: "OPT_OUT" }, 8).state;
+    s = reply(s, "N1", { attendance: "MAYBE" }, 9).state; // non-VIP unclear
+    s = closeWindow(s, at(45)).state;
+    expect(s.escalations.map((e) => [e.guest_id, e.reason])).toEqual([
+      ["V1", "VIP_NO_REPLY"], ["V2", "VIP_UNCLEAR"], ["V3", "VIP_UNCLEAR"],
+    ]);
+    expect(summarize(s)).toMatchObject({ vipNoReply: ["V1"], vipUnclear: ["V2", "V3"], seatsUsed: 1 });
+  });
+  it("a VIP who was unclear but later gave a clear answer is not escalated", () => {
+    let s = setup([mk("V", true)]);
+    s = reply(s, "V", { attendance: "MAYBE" }, 1).state;
+    s = markEmailSent(s, "V", "CLARIFICATION", at(2)).state;
+    s = reply(s, "V", { attendance: "UNCLEAR" }, 3).state; // unclear -> flagged, DECLINED
+    s = reply(s, "V", yes(0), 10).state; // changes mind before the window closes
+    expect(st(s, "V")).toMatchObject({ status: "ATTENDING", unclear: false });
+    s = closeWindow(s, at(45)).state;
+    expect(s.escalations).toEqual([]);
+  });
+});
+
+describe("decision 3: no seat confirmations before final allocation", () => {
+  it("neither CONFIRMATION nor WAITLIST_NOTICE can be sent or recorded while the window is open", () => {
+    let s = setup([mk("A"), mk("B")], 1);
+    s = reply(s, "A", yes(0), 1).state;
+    s = reply(s, "B", yes(0), 2).state; // waitlisted
+    for (const [id, kind] of [["A", "CONFIRMATION"], ["B", "WAITLIST_NOTICE"], ["B", "CONFIRMATION"], ["A", "WAITLIST_NOTICE"]] as const) {
+      expect(canContact(s, id, kind, at(10)).allowed).toBe(false);
+      expect(markEmailSent(s, id, kind, at(10)).ok).toBe(false);
+    }
+    expect(getDueActions(s, at(44)).filter((a) => a.kind === "CONFIRMATION" || a.kind === "WAITLIST_NOTICE")).toEqual([]);
+  });
+  it("replying does not make a confirmation due (no acknowledgement of the seat)", () => {
+    let s = setup([mk("A")]);
+    s = reply(s, "A", yes(0), 1).state;
+    expect(getDueActions(s, at(1))).toEqual([]);
+  });
+  it("after the window closes: attending guests get one CONFIRMATION, waitlisted guests one WAITLIST_NOTICE, others nothing", () => {
+    let s = setup([mk("A"), mk("B"), mk("C"), mk("D")], 1);
+    s = reply(s, "A", yes(0), 1).state;
+    s = reply(s, "B", yes(0), 2).state;
+    s = reply(s, "C", { attendance: "NO" }, 3).state;
+    s = closeWindow(s, at(45)).state;
+    expect(getDueActions(s, at(46))).toEqual([
+      { guest_id: "A", kind: "CONFIRMATION" },
+      { guest_id: "B", kind: "WAITLIST_NOTICE" },
+    ]);
+    s = markEmailSent(s, "A", "CONFIRMATION", at(46)).state;
+    expect(markEmailSent(s, "A", "CONFIRMATION", at(47)).ok).toBe(false); // only once
+  });
+});
+
+describe("decision 4: unresolved replies count as not attending but keep an 'unclear' flag", () => {
+  it("flag set after a second unclear reply, visible in the summary and final report, never confused with a real decline", () => {
+    let s = setup([mk("A"), mk("B")]);
+    s = reply(s, "A", { attendance: "MAYBE" }, 1).state;
+    s = markEmailSent(s, "A", "CLARIFICATION", at(2)).state;
+    s = reply(s, "A", { attendance: "MAYBE" }, 3).state;
+    s = reply(s, "B", { attendance: "NO" }, 3).state;
+    expect(st(s, "A")).toMatchObject({ status: "DECLINED", unclear: true, seats: 0 });
+    expect(st(s, "B")).toMatchObject({ status: "DECLINED", unclear: false });
+    expect(summarize(s).unclearCount).toBe(1);
+    s = closeWindow(s, at(45)).state;
+    expect(finalReport(s).lines.find((l) => l.guest_id === "A")).toMatchObject({ status: "DECLINED", seats: 0, unclear: true });
+    expect(finalReport(s).lines.find((l) => l.guest_id === "B")).toMatchObject({ unclear: false });
+  });
+  it("the flag is cleared if the guest later gives a clear answer", () => {
+    let s = setup([mk("A")]);
+    s = reply(s, "A", { attendance: "MAYBE" }, 1).state;
+    s = markEmailSent(s, "A", "CLARIFICATION", at(2)).state;
+    s = reply(s, "A", { attendance: "MAYBE" }, 3).state;
+    s = reply(s, "A", yes(1), 4).state;
+    expect(st(s, "A")).toMatchObject({ status: "ATTENDING", unclear: false });
+  });
+});
+
+describe("opt-outs after the window closes", () => {
+  it("are honoured for contact but never change the final allocation", () => {
+    let s = setup([mk("A"), mk("B")], 1);
+    s = reply(s, "A", yes(0), 1).state;
+    s = reply(s, "B", yes(0), 2).state; // waitlisted
+    s = closeWindow(s, at(45)).state;
+    const r = applyReply(s, { guest_id: "A" }, { attendance: "OPT_OUT" }, at(50));
+    expect(r.outcome).toMatchObject({ ok: true, kind: "OPT_OUT" });
+    s = r.state;
+    expect(st(s, "A")).toMatchObject({ optedOut: true, status: "ATTENDING", seats: 1 }); // allocation frozen
+    expect(st(s, "B").status).toBe("WAITLISTED"); // no promotion after the final report
+    expect(canContact(s, "A", "CONFIRMATION", at(51)).allowed).toBe(false);
+    expect(getDueActions(s, at(51)).some((a) => a.guest_id === "A")).toBe(false);
+  });
+  it("non-opt-out replies after close are still rejected", () => {
+    let s = closeWindow(setup([mk("A")]), at(45)).state;
+    expect(applyReply(s, { guest_id: "A" }, yes(0), at(50)).outcome.ok).toBe(false);
+  });
+});
+
+describe("send failures", () => {
+  it("stops offering an action after 3 failures and logs each one", () => {
+    let s = setup([mk("G1")], 10, false);
+    s = startCampaign(s, at(0));
+    for (let i = 0; i < 3; i++) {
+      expect(getDueActions(s, at(0)).map((a) => a.kind)).toEqual(["INITIAL"]);
+      s = recordSendFailure(s, "G1", "INITIAL", at(0), "boom");
+    }
+    expect(getDueActions(s, at(1))).toEqual([]);
+    expect(s.log.filter((l) => l.type === "SEND_FAILED")).toHaveLength(3);
   });
 });
