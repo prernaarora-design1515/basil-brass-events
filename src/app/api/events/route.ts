@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const denied = checkAdmin(req, config);
   if (denied) return authResponse(denied);
   const integrations = integrationStatus(config);
-  if (!deps) return NextResponse.json({ integrations, events: [], storeError: "Supabase is not configured." });
+  if (!deps) return NextResponse.json({ integrations, events: [], storeError: "The database is not configured (DATABASE_URL)." });
   try {
     return NextResponse.json({ integrations, events: await listEventsView(deps) });
   } catch (e) {
