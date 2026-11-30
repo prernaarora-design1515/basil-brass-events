@@ -15,6 +15,7 @@ import type {
  */
 
 const MIN = 60_000;
+export const MAX_SEND_FAILURES = 3;
 
 // ----------------------------------------------------------------- setup ---
 export function createEngine(input: { event: EventDetails; guests: Pick<Guest, "guest_id" | "name" | "email" | "vip">[] }): EngineState {
@@ -48,11 +49,11 @@ export function createEngine(input: { event: EventDetails; guests: Pick<Guest, "
       guest_id: g.guest_id, name: g.name, email: g.email, vip: g.vip,
       status: "PENDING", decision: "NONE", resolution: null,
       plusOnes: 0, plusOnesSpecified: false, dietary: [], plusOneDietary: [], seats: 0,
-      clarification: "NONE", optedOut: false, replySeq: null, repliedAt: null,
+      clarification: "NONE", clarificationAbout: [], unclear: false, optedOut: false, replySeq: null, repliedAt: null,
       initialSentAt: null, remindersSent: 0, lastReminderAt: null, clarificationSentAt: null,
-      waitlistNoticeSentAt: null, replies: [],
+      waitlistNoticeSentAt: null, confirmationSentAt: null, replies: [],
     })),
-    startedAt: null, closesAt: null, closed: false, closedAt: null, seq: 0, escalations: [], log: [],
+    startedAt: null, closesAt: null, closed: false, closedAt: null, seq: 0, sendFailures: {}, escalations: [], log: [],
   };
 }
 
@@ -81,7 +82,7 @@ function recompute(s: EngineState, at: number): void {
   const before = new Map(s.guests.map((g) => [g.guest_id, g.status] as const));
 
   const yes = s.guests
-    .filter((g) => g.decision === "YES" && !g.optedOut)
+    .filter((g) => g.decision === "YES")
     .sort((a, b) => Number(b.vip) - Number(a.vip) || (a.replySeq ?? 0) - (b.replySeq ?? 0));
   let remaining = s.config.venue_capacity;
   const seated = new Set<string>();
@@ -95,7 +96,7 @@ function recompute(s: EngineState, at: number): void {
 
   for (const g of s.guests) {
     let status: RsvpStatus;
-    if (g.optedOut || g.decision === "NO") status = "DECLINED";
+    if (g.decision === "NO") status = "DECLINED";
     else if (g.decision === "YES") status = seated.has(g.guest_id) ? "ATTENDING" : "WAITLISTED";
     else status = s.closed ? "NO_REPLY" : "PENDING";
     g.status = status;
@@ -136,6 +137,8 @@ export function canContact(s: EngineState, guest_id: string, kind: EmailKind, at
   if (g.optedOut) return { allowed: false, reason: "guest opted out and must not be contacted" };
   if (g.status === "DECLINED") return { allowed: false, reason: "guest has declined and must not be contacted again" };
   if (g.status === "NO_REPLY") return { allowed: false, reason: "RSVP window closed without a reply" };
+  if ((s.sendFailures?.[`${guest_id}:${kind}`] ?? 0) >= MAX_SEND_FAILURES)
+    return { allowed: false, reason: `sending failed ${MAX_SEND_FAILURES} times; needs the host's attention` };
   if (s.startedAt === null) return { allowed: false, reason: "campaign not started" };
 
   switch (kind) {
@@ -155,8 +158,15 @@ export function canContact(s: EngineState, guest_id: string, kind: EmailKind, at
       if (!windowOpen(s, at)) return { allowed: false, reason: "window closed" };
       return { allowed: true, reason: "ok" };
     case "WAITLIST_NOTICE":
+      // Seats are only final once the window has closed: never tell a guest their seat status before that.
+      if (!s.closed) return { allowed: false, reason: "seat status is not final until the RSVP window closes" };
       if (g.status !== "WAITLISTED") return { allowed: false, reason: "guest is not on the waitlist" };
       if (g.waitlistNoticeSentAt !== null) return { allowed: false, reason: "waitlist notice already sent" };
+      return { allowed: true, reason: "ok" };
+    case "CONFIRMATION":
+      if (!s.closed) return { allowed: false, reason: "seat confirmations are only sent after final allocation (window closed)" };
+      if (g.status !== "ATTENDING") return { allowed: false, reason: "guest is not attending" };
+      if (g.confirmationSentAt !== null) return { allowed: false, reason: "confirmation already sent" };
       return { allowed: true, reason: "ok" };
   }
 }
@@ -174,13 +184,14 @@ export function getDueActions(s: EngineState, now: number): DueAction[] {
       if (last !== null && now >= last + gap) out.push({ guest_id: g.guest_id, kind: "REMINDER" });
     }
     if (canContact(s, g.guest_id, "WAITLIST_NOTICE", now).allowed) out.push({ guest_id: g.guest_id, kind: "WAITLIST_NOTICE" });
+    if (canContact(s, g.guest_id, "CONFIRMATION", now).allowed) out.push({ guest_id: g.guest_id, kind: "CONFIRMATION" });
   }
   return out;
 }
 
 /** Record that a message was sent. Refuses (and logs) anything the contact policy forbids. */
 export function markEmailSent(
-  state: EngineState, guest_id: string, kind: EmailKind, at: number,
+  state: EngineState, guest_id: string, kind: EmailKind, at: number, detail?: string,
 ): { state: EngineState; ok: boolean; reason: string } {
   const decision = canContact(state, guest_id, kind, at);
   const s = clone(state);
@@ -193,8 +204,39 @@ export function markEmailSent(
   if (kind === "REMINDER") { g.remindersSent += 1; g.lastReminderAt = at; }
   if (kind === "CLARIFICATION") { g.clarification = "REQUESTED"; g.clarificationSentAt = at; }
   if (kind === "WAITLIST_NOTICE") g.waitlistNoticeSentAt = at;
-  note(s, at, "EMAIL_RECORDED", `${kind} recorded for ${g.name}.`, guest_id);
+  if (kind === "CONFIRMATION") g.confirmationSentAt = at;
+  note(s, at, "EMAIL_RECORDED", `${kind} recorded for ${g.name}${detail ? ` (${detail})` : ""}.`, guest_id);
   return { state: s, ok: true, reason: "ok" };
+}
+
+/** Record a failed send attempt so a permanently failing address is not retried forever. */
+export function recordSendFailure(state: EngineState, guest_id: string, kind: EmailKind, at: number, reason: string): EngineState {
+  const s = clone(state);
+  s.sendFailures = s.sendFailures ?? {};
+  const key = `${guest_id}:${kind}`;
+  s.sendFailures[key] = (s.sendFailures[key] ?? 0) + 1;
+  note(s, at, "SEND_FAILED", `${kind} to ${guest_id} failed (attempt ${s.sendFailures[key]}/${MAX_SEND_FAILURES}): ${reason}`, guest_id);
+  return s;
+}
+
+/** The address bounced / is unusable: stop all further sends to this guest and tell the host via the log. */
+export function markUndeliverable(state: EngineState, guest_id: string, at: number, reason: string): EngineState {
+  const s = clone(state);
+  const g = s.guests.find((x) => x.guest_id === guest_id);
+  if (!g) return state;
+  s.sendFailures = s.sendFailures ?? {};
+  for (const k of ["INITIAL", "REMINDER", "CLARIFICATION", "WAITLIST_NOTICE", "CONFIRMATION"] as const)
+    s.sendFailures[`${guest_id}:${k}`] = MAX_SEND_FAILURES;
+  note(s, at, "SEND_FAILED", `${g.name}'s address is undeliverable (${reason}); no further emails will be attempted.`, guest_id);
+  return s;
+}
+
+const PROCESSED_CAP = 500;
+export const hasProcessed = (s: EngineState, id: string) => (s.processedMessageIds ?? []).includes(id);
+export function rememberProcessed(state: EngineState, id: string): EngineState {
+  const s = clone(state);
+  s.processedMessageIds = [...(s.processedMessageIds ?? []), id].slice(-PROCESSED_CAP);
+  return s;
 }
 
 // ----------------------------------------------------------------- reply ---
@@ -215,13 +257,23 @@ export function applyReply(
   const g = findGuest(s, ref);
   if (!g) return reject("Reply from an unknown guest was ignored.");
   if (s.startedAt === null) return reject("RSVP campaign has not started.", g.guest_id);
-  if (s.closed || (s.closesAt !== null && at >= s.closesAt))
-    return reject(`${g.name}'s reply arrived after the RSVP window closed and was not counted.`, g.guest_id);
-  if (g.optedOut) return reject(`${g.name} opted out; further messages are ignored.`, g.guest_id);
-
   const norm = normalizeRsvp(input);
   const inputError = norm.ok ? undefined : norm.error;
   const rsvp: RsvpInput = norm.ok ? norm.value : { attendance: "UNCLEAR" };
+
+  if (s.closed || (s.closesAt !== null && at >= s.closesAt)) {
+    // After the deadline nothing changes the headcount, but a request to be left alone is ALWAYS honoured.
+    if (rsvp.attendance === "OPT_OUT") {
+      g.replies.push({ at, input: rsvp, inputError });
+      if (!g.optedOut) {
+        g.optedOut = true;
+        note(s, at, "OPT_OUT", `${g.name} asked not to be contacted again (after the window closed; final allocation unchanged).`, g.guest_id);
+      }
+      return { state: s, outcome: { ok: true, kind: "OPT_OUT", message: `${g.name} opted out after the deadline. No further contact; the final allocation is unchanged.`, guest_id: g.guest_id } };
+    }
+    return reject(`${g.name}'s reply arrived after the RSVP window closed and was not counted.`, g.guest_id);
+  }
+  if (g.optedOut) return reject(`${g.name} opted out; further messages are ignored.`, g.guest_id);
   g.replies.push({ at, input: rsvp, inputError });
 
   const resolveClarification = () => {
@@ -236,6 +288,7 @@ export function applyReply(
       g.resolution = "OPTED_OUT";
       g.plusOnes = 0; g.plusOnesSpecified = false; g.dietary = []; g.plusOneDietary = [];
       g.replySeq = null;
+      g.unclear = false;
       resolveClarification();
       note(s, at, "OPT_OUT", `${g.name} asked not to be contacted again.`, g.guest_id);
       outcome = { ok: true, kind: "OPT_OUT", message: `${g.name} opted out. They will not be contacted again and hold no seats.`, guest_id: g.guest_id };
@@ -246,6 +299,7 @@ export function applyReply(
       g.resolution = "DECLINED";
       g.plusOnes = 0; g.plusOnesSpecified = false; g.dietary = []; g.plusOneDietary = [];
       g.replySeq = null;
+      g.unclear = false;
       resolveClarification();
       outcome = { ok: true, kind: "DECISION", message: `${g.name} declined.`, guest_id: g.guest_id };
       break;
@@ -254,6 +308,7 @@ export function applyReply(
       if (g.decision !== "YES") { g.replySeq = ++s.seq; g.repliedAt = at; } // keep original position on updates
       g.decision = "YES";
       g.resolution = null;
+      g.unclear = false;
       g.plusOnes = rsvp.plus_ones ?? 0;
       g.plusOnesSpecified = rsvp.plus_ones !== null && rsvp.plus_ones !== undefined;
       g.dietary = [...(rsvp.dietary ?? [])];
@@ -273,10 +328,13 @@ export function applyReply(
       } else if (g.clarification === "REQUESTED") {
         g.decision = "NO";
         g.resolution = "UNCLEAR_AFTER_CLARIFICATION";
+        g.unclear = true; // counted as not attending, but the host can see it was unclear, not a real "no"
         note(s, at, "UNCLEAR_AFTER_CLARIFICATION", `${g.name} is still unclear after one clarification; counted as not attending.`, g.guest_id);
         outcome = { ok: true, kind: "DECLINED_UNCLEAR", message: `${g.name} is still unclear after clarification, so is counted as not attending.`, guest_id: g.guest_id };
       } else {
         g.clarification = "NEEDED"; // stays NEEDED if another unclear reply lands before the email goes out
+        for (const a of rsvp.unclear_about?.length ? rsvp.unclear_about : (["attendance"] as const))
+          if (!g.clarificationAbout.includes(a)) g.clarificationAbout.push(a);
         note(s, at, "CLARIFICATION_NEEDED", `${g.name}'s reply is unclear${inputError ? ` (${inputError})` : ""}; one clarification email is needed.`, g.guest_id);
         outcome = { ok: true, kind: "CLARIFICATION_NEEDED", message: `${g.name}'s reply is unclear. One clarification email is needed.`, guest_id: g.guest_id };
       }
@@ -294,7 +352,7 @@ export function applyReply(
  * Close the RSVP window. Allowed at/after closesAt (or earlier with force, e.g. host override).
  *  - Guests with no reply become NO_REPLY.
  *  - Guests who were unclear and never clarified count as not attending (DECLINED, UNCLEAR_UNRESOLVED).
- *  - A VIP with NO_REPLY is NOT counted and is recorded as an escalation for the host.
+ *  - A VIP with no valid response (silent OR still unclear) is NOT counted and is recorded as an escalation.
  */
 export function closeWindow(
   state: EngineState, at: number, opts: { force?: boolean } = {},
@@ -311,6 +369,7 @@ export function closeWindow(
     if (g.decision === "NONE" && (g.clarification === "NEEDED" || g.clarification === "REQUESTED")) {
       g.decision = "NO";
       g.resolution = "UNCLEAR_UNRESOLVED";
+      g.unclear = true;
       note(s, at, "UNCLEAR_AFTER_CLARIFICATION", `${g.name} never gave a clear answer; counted as not attending.`, g.guest_id);
     } else if (g.decision === "NONE") {
       g.resolution = "NO_REPLY";
@@ -318,10 +377,13 @@ export function closeWindow(
   }
   recompute(s, at);
   note(s, at, "WINDOW_CLOSED", "RSVP window closed.");
+  // A VIP with no VALID response at the deadline (silent, or still unclear) is not counted and the host must be told.
   for (const g of s.guests) {
-    if (g.vip && g.status === "NO_REPLY") {
-      s.escalations.push({ guest_id: g.guest_id, name: g.name, reason: "VIP_NO_REPLY", at, notified: false });
-      note(s, at, "ESCALATION", `VIP ${g.name} did not reply: not counted in the headcount; host must be told.`, g.guest_id);
+    if (!g.vip || g.optedOut) continue;
+    if (g.status === "NO_REPLY" || g.unclear) {
+      const reason = g.status === "NO_REPLY" ? "VIP_NO_REPLY" : "VIP_UNCLEAR";
+      s.escalations.push({ guest_id: g.guest_id, name: g.name, reason, at, notified: false });
+      note(s, at, "ESCALATION", `VIP ${g.name} ${reason === "VIP_NO_REPLY" ? "did not reply" : "never gave a clear answer"}: not counted in the headcount; host must be told.`, g.guest_id);
     }
   }
   return { state: s, ok: true, message: "RSVP window closed." };
@@ -354,10 +416,12 @@ export function summarize(s: EngineState): EngineSummary {
     waitlistedParties: counts.WAITLISTED,
     waitlistedSeatsWanted,
     optedOut: s.guests.filter((g) => g.optedOut).length,
+    unclearCount: s.guests.filter((g) => g.unclear).length,
     clarificationPending: s.guests.filter((g) => g.status === "PENDING" && (g.clarification === "NEEDED" || g.clarification === "REQUESTED")).length,
     plusOnesUnspecified: s.guests.filter((g) => g.status === "ATTENDING" && !g.plusOnesSpecified).length,
     dietary,
     vipNoReply: s.guests.filter((g) => g.vip && g.status === "NO_REPLY").map((g) => g.guest_id),
+    vipUnclear: s.guests.filter((g) => g.vip && g.unclear).map((g) => g.guest_id),
   };
 }
 
@@ -365,7 +429,7 @@ export function summarize(s: EngineState): EngineSummary {
 export function finalReport(s: EngineState) {
   const sum = summarize(s);
   return {
-    lines: s.guests.map((g) => ({ guest_id: g.guest_id, status: g.status, seats: g.seats })),
+    lines: s.guests.map((g) => ({ guest_id: g.guest_id, status: g.status, seats: g.seats, unclear: g.unclear })),
     totalHeadcount: sum.seatsUsed,
     dietary: sum.dietary,
     escalations: s.escalations,

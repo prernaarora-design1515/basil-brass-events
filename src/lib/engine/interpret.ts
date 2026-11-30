@@ -106,7 +106,7 @@ export function normalizeRsvp(raw: unknown): NormalizeResult {
 const OPT_OUT_RE =
   /\b(unsubscribe|opt[\s-]?out|leave me alone|remove me|take me off|no more (e-?mails?|messages?)|stop (e-?mailing|messaging|contacting|sending|writing|texting)|(do not|don'?t|dont) (e-?mail|contact|message|write to)( me)?)\b|^\s*stop\s*[.!]*\s*$/i;
 const HEDGE_RE =
-  /\b(maybe|might|perhaps|possibly|probably|not sure|unsure|undecided|not certain|tentative(ly)?|depends|it depends|50[-\s]?50|let me (check|see|confirm|find out)|will let you know|get back to you|will try|try to|hopefully|fingers crossed|if (i|we) can|if possible)\b/i;
+  /\b(maybe|might|perhaps|possibly|probably|not sure|no (idea|clue)|dunno|unsure|undecided|not certain|tentative(ly)?|depends|it depends|50[-\s]?50|let me (check|see|confirm|find out)|will let you know|get back to you|will try|try to|hopefully|fingers crossed|if (i|we) can|if possible)\b/i;
 const NO_RE =
   /\b(can'?t make it|can'?t come|can'?t attend|cannot|can not|won'?t be able|will not be able|unable|not able|unfortunately|regret|decline|not (attending|coming|going|joining|making it|available)|won'?t (make|attend|come|be there)|have to (miss|skip|pass)|will miss|pass on)\b|^\s*no\b/i;
 const YES_RE =

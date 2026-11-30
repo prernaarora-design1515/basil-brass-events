@@ -18,6 +18,8 @@ export type RsvpInput = {
   /** Dietary requirements of the plus-ones, if stated. */
   plus_one_dietary?: string[] | null;
   raw_text?: string;
+  /** For unclear replies: what the clarification email should ask about. */
+  unclear_about?: ("attendance" | "plus_ones")[];
 };
 
 export type ClarificationState = "NONE" | "NEEDED" | "REQUESTED" | "RESOLVED";
@@ -29,7 +31,7 @@ export type Resolution =
   | "UNCLEAR_UNRESOLVED"
   | "NO_REPLY";
 
-export type EmailKind = "INITIAL" | "REMINDER" | "CLARIFICATION" | "WAITLIST_NOTICE";
+export type EmailKind = "INITIAL" | "REMINDER" | "CLARIFICATION" | "WAITLIST_NOTICE" | "CONFIRMATION";
 
 export type GuestRecord = {
   guest_id: string;
@@ -48,6 +50,10 @@ export type GuestRecord = {
   /** Seats held: 1 + plusOnes when ATTENDING, otherwise 0. */
   seats: number;
   clarification: ClarificationState;
+  /** What the (single) clarification email should ask about. */
+  clarificationAbout: ("attendance" | "plus_ones")[];
+  /** True when the guest was counted as not attending because their reply never became clear. Kept for the host. */
+  unclear: boolean;
   optedOut: boolean;
   /** Order in which this guest's current YES arrived (lower = earlier). null if not a YES. */
   replySeq: number | null;
@@ -57,6 +63,7 @@ export type GuestRecord = {
   lastReminderAt: number | null;
   clarificationSentAt: number | null;
   waitlistNoticeSentAt: number | null;
+  confirmationSentAt: number | null;
   /** Audit trail of everything the guest said, as parsed. */
   replies: { at: number; input: RsvpInput; inputError?: string }[];
 };
@@ -74,14 +81,16 @@ export type LogType =
   | "PROMOTED"
   | "BUMPED"
   | "WINDOW_CLOSED"
-  | "ESCALATION";
+  | "ESCALATION"
+  | "SEND_FAILED"
+  | "NOTE";
 
 export type LogEntry = { at: number; type: LogType; guest_id?: string; detail: string };
 
 export type Escalation = {
   guest_id: string;
   name: string;
-  reason: "VIP_NO_REPLY";
+  reason: "VIP_NO_REPLY" | "VIP_UNCLEAR";
   at: number;
   /** For the later email milestone to flip once the host has been told. */
   notified: boolean;
@@ -105,6 +114,10 @@ export type EngineState = {
   closed: boolean;
   closedAt: number | null;
   seq: number;
+  /** "<guest_id>:<kind>" -> failed send attempts. After MAX_SEND_FAILURES the engine stops offering that action. */
+  sendFailures: Record<string, number>;
+  /** Inbound message ids already applied (newest last, capped): makes webhook redelivery exactly-once. */
+  processedMessageIds?: string[];
   escalations: Escalation[];
   log: LogEntry[];
 };
@@ -137,7 +150,9 @@ export type EngineSummary = {
   waitlistedSeatsWanted: number;
   optedOut: number;
   clarificationPending: number;
+  unclearCount: number;
   plusOnesUnspecified: number;
   dietary: Record<string, number>;
   vipNoReply: string[];
+  vipUnclear: string[];
 };
