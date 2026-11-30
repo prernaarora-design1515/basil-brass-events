@@ -3,13 +3,14 @@
 AI-powered RSVP automation for Basil & Brass Events (Mesa AI mid-term).
 
 ## Milestone 3: email, webhook, AI replies, persistence (this version)
+Stack for the live parts: **Resend** (email in/out), **Gemini** (reads replies), **Neon Postgres** (storage).
 Live integrations in `src/lib/live/`. Every integration sits behind an interface and is injected, so it is tested with fakes.
 Setup steps and what you must create yourself: **`docs/SETUP.md`** (env vars in `.env.example`). Not yet exercised against real accounts.
 
 - `email.ts` Resend sending (idempotency keys, 429/5xx/403 handling), `templates.ts` invitation/reminder/clarification (subjects start `[EV-01]`, every email has a STOP line).
 - `webhook.ts` Svix signature check, `email.received` + bounce/complaint events, body fetch; `replyText.ts` strips quoted text, spots auto-replies.
-- `ai.ts` Claude via a forced tool call; guardrails: evidence must appear in the message, confidence floor, hedge/disagreement checks. Anything uncertain => clarification, never a guess. AI down => reply stays queued.
-- `store.ts` + `supabase/schema.sql`: Supabase persistence with optimistic concurrency; exactly-once reply processing.
+- `ai.ts` Gemini via a forced function call; guardrails: evidence must appear in the message, confidence floor, hedge/disagreement checks. Anything uncertain => clarification, never a guess. AI down => reply stays queued.
+- `store.ts` + `neonStore.ts` + `db/schema.sql`: Neon persistence with optimistic concurrency; exactly-once reply processing.
 - `service.ts` orchestration; routes under `src/app/api/` (`events`, `webhooks/resend`, `cron/tick`). Admin routes need `ADMIN_TOKEN`; closed by default.
 - Engine decisions applied: missing plus-ones = 0 + flag; VIPs with no valid answer (silent or unclear) escalated; no seat confirmation before final allocation; unresolved after clarification = not attending, flagged "unclear".
 
