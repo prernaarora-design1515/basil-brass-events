@@ -196,8 +196,9 @@ export default function RsvpSimulator({ event, guests }: { event: EventDetails; 
               <div className="space-y-3">
                 {state.escalations.map((e) => (
                   <div key={e.guest_id} data-testid="escalation" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
-                    <b>ESCALATION [{e.guest_id}]</b>: VIP {e.name} did not reply by the deadline. Not counted in the headcount. The host should be
-                    told straight away (host emails arrive with the email milestone).
+                    <b>ESCALATION [{e.guest_id}]</b>: VIP {e.name}{" "}
+                    {e.reason === "VIP_UNCLEAR" ? "never gave a clear answer by the deadline" : "did not reply by the deadline"}. Not counted in the headcount. The host should be
+                    told straight away (host emails arrive with the next milestone).
                   </div>
                 ))}
                 <div className="rounded-lg border border-stone-200 bg-stone-50 p-4">
@@ -293,7 +294,7 @@ export default function RsvpSimulator({ event, guests }: { event: EventDetails; 
                 <tbody>
                   {state.guests.map((g) => {
                     const contactable = !g.optedOut && g.status !== "DECLINED" && g.status !== "NO_REPLY";
-                    const unclear = g.resolution === "UNCLEAR_AFTER_CLARIFICATION" || g.resolution === "UNCLEAR_UNRESOLVED";
+                    const unclear = g.unclear;
                     return (
                       <tr key={g.guest_id} className="border-b border-stone-100" data-guest={g.guest_id}>
                         <td className="py-2 pr-3 font-mono text-xs">{g.guest_id}</td>
