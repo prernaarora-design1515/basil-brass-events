@@ -245,7 +245,7 @@ export async function processInbound(
   if (text.kind === "auto_reply") return finish("ignored", `Automatic reply ignored (${text.reason}).`, { guest_id: guest.guest_id });
   if (text.kind === "empty") return finish("ignored", "Empty message.", { guest_id: guest.guest_id });
 
-  if (!deps.llm) return defer("AI extraction is not configured (ANTHROPIC_API_KEY); reply queued, nothing guessed.", false);
+  if (!deps.llm) return defer("AI extraction is not configured (GEMINI_API_KEY); reply queued, nothing guessed.", false);
   const ex = await extractRsvp(deps.llm, text.text);
   if (!ex.ok) return defer(`AI extraction failed: ${ex.error}`);
 

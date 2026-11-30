@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { AnthropicClient } from "./ai";
+import { GeminiClient } from "./ai";
 import { getConfig, type Env } from "./config";
 import { ResendSender } from "./email";
-import { ConflictError, NotFoundError, StoreError, SupabaseStore } from "./store";
+import { ConflictError, NotFoundError, StoreError } from "./store";
+import { NeonStore, neonQuery } from "./neonStore";
 import { ServiceError, type Deps } from "./service";
 import { ResendInboundFetcher } from "./webhook";
 import type { AuthFailure } from "./auth";
@@ -10,15 +11,15 @@ import type { AuthFailure } from "./auth";
 /** Builds the real integrations from environment variables. Missing credentials => that integration is null. */
 export function buildDeps(env: Env = process.env): { deps: Deps | null; config: ReturnType<typeof getConfig> } {
   const config = getConfig(env);
-  if (!config.supabaseUrl || !config.supabaseServiceKey) return { deps: null, config };
+  if (!config.databaseUrl) return { deps: null, config };
   return {
     config,
     deps: {
       config,
-      store: new SupabaseStore({ url: config.supabaseUrl, serviceKey: config.supabaseServiceKey }),
+      store: new NeonStore(neonQuery(config.databaseUrl)),
       sender: config.resendApiKey && config.emailFrom ? new ResendSender({ apiKey: config.resendApiKey, from: config.emailFrom }) : null,
       inboundFetcher: config.resendApiKey ? new ResendInboundFetcher({ apiKey: config.resendApiKey }) : null,
-      llm: config.anthropicApiKey ? new AnthropicClient({ apiKey: config.anthropicApiKey, model: config.anthropicModel }) : null,
+      llm: config.geminiApiKey ? new GeminiClient({ apiKey: config.geminiApiKey, model: config.geminiModel }) : null,
     },
   };
 }
@@ -27,7 +28,7 @@ export const authResponse = (f: NonNullable<AuthFailure>) => NextResponse.json(f
 
 export const notConfigured = () =>
   NextResponse.json(
-    { error: "Supabase is not configured (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY). Nothing can be stored, so nothing was done." },
+    { error: "The database is not configured (DATABASE_URL). Nothing can be stored, so nothing was done." },
     { status: 503 },
   );
 

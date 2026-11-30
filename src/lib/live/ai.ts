@@ -9,8 +9,29 @@ export interface LlmClient {
   callTool(args: ToolCallArgs): Promise<ToolCallResult>;
 }
 
-/** Anthropic Messages API with a forced tool call, so the model can only answer in the schema. */
-export class AnthropicClient implements LlmClient {
+/**
+ * Gemini's function declarations take an OpenAPI-style schema: no `additionalProperties`, and nullable is a flag
+ * rather than a `["integer","null"]` type array. This converts our JSON Schema so the same contract is reused.
+ */
+export function toGeminiSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(toGeminiSchema);
+  if (typeof node !== "object" || node === null) return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (k === "additionalProperties" || k === "$schema") continue;
+    if (k === "type" && Array.isArray(v)) {
+      const types = v.filter((t) => t !== "null");
+      out.type = types[0] ?? "string";
+      if (v.includes("null")) out.nullable = true;
+      continue;
+    }
+    out[k] = toGeminiSchema(v);
+  }
+  return out;
+}
+
+/** Gemini generateContent with a forced function call, so the model can only answer in the schema. */
+export class GeminiClient implements LlmClient {
   constructor(private opts: { apiKey: string; model: string; fetchImpl?: typeof fetch; timeoutMs?: number }) {}
 
   async callTool(a: ToolCallArgs): Promise<ToolCallResult> {
@@ -18,27 +39,32 @@ export class AnthropicClient implements LlmClient {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), this.opts.timeoutMs ?? 25_000);
     try {
-      const res = await f("https://api.anthropic.com/v1/messages", {
+      const res = await f(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.opts.model)}:generateContent`, {
         method: "POST",
         signal: ctrl.signal,
-        headers: { "x-api-key": this.opts.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        // the key travels in a header, never in the URL, so it cannot leak into logs
+        headers: { "x-goog-api-key": this.opts.apiKey, "content-type": "application/json" },
         body: JSON.stringify({
-          model: this.opts.model,
-          max_tokens: 700,
-          system: a.system,
-          tools: [{ name: a.toolName, description: a.toolDescription, input_schema: a.schema }],
-          tool_choice: { type: "tool", name: a.toolName },
-          messages: [{ role: "user", content: a.user }],
+          systemInstruction: { parts: [{ text: a.system }] },
+          contents: [{ role: "user", parts: [{ text: a.user }] }],
+          tools: [{ functionDeclarations: [{ name: a.toolName, description: a.toolDescription, parameters: toGeminiSchema(a.schema) }] }],
+          toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: [a.toolName] } },
+          generationConfig: { temperature: 0, maxOutputTokens: 1500 },
         }),
       });
       if (!res.ok) {
         const retryable = res.status === 429 || res.status >= 500;
-        return { ok: false, retryable, error: `Anthropic API ${res.status}${res.status === 401 ? " (check ANTHROPIC_API_KEY)" : ""}${res.status === 404 ? " (check ANTHROPIC_MODEL)" : ""}` };
+        const hint = res.status === 400 || res.status === 401 || res.status === 403 ? " (check GEMINI_API_KEY)" : res.status === 404 ? " (check GEMINI_MODEL)" : "";
+        return { ok: false, retryable, error: `Gemini API ${res.status}${hint}` };
       }
-      const j = (await res.json()) as { content?: { type: string; name?: string; input?: unknown }[] };
-      const block = j.content?.find((c) => c.type === "tool_use" && c.name === a.toolName);
-      if (!block) return { ok: false, retryable: true, error: "model returned no tool call" };
-      return { ok: true, input: block.input };
+      const j = (await res.json()) as {
+        candidates?: { content?: { parts?: { functionCall?: { name?: string; args?: unknown } }[] } }[];
+        promptFeedback?: { blockReason?: string };
+      };
+      if (j.promptFeedback?.blockReason) return { ok: false, retryable: false, error: `Gemini blocked the message (${j.promptFeedback.blockReason}); the host must read it` };
+      const call = j.candidates?.[0]?.content?.parts?.find((p) => p.functionCall?.name === a.toolName)?.functionCall;
+      if (!call) return { ok: false, retryable: true, error: "model returned no function call" };
+      return { ok: true, input: call.args };
     } catch (e) {
       return { ok: false, retryable: true, error: e instanceof Error && e.name === "AbortError" ? "AI request timed out" : `AI network error: ${e instanceof Error ? e.message : String(e)}` };
     } finally {
