@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { Guest, Issue, ParseResult } from "@/lib/types";
 import RsvpSimulator from "@/components/RsvpSimulator";
+import LiveEvents from "@/components/LiveEvents";
 
 function Stat({ label, value, tone = "default" }: { label: string; value: React.ReactNode; tone?: "default" | "gold" }) {
   return (
@@ -96,11 +97,13 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [uploadId, setUploadId] = useState(0);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function upload(file: File) {
     setLoading(true);
     setResult(null);
+    setPendingFile(file);
     try {
       const fd = new FormData();
       fd.append("file", file);
@@ -137,9 +140,9 @@ export default function Home() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div>
             <h1 className="text-lg font-semibold text-white">Basil <span className="text-amber-400">&amp;</span> Brass Events</h1>
-            <p className="text-xs text-emerald-200">RSVP Manager · Milestone 2: RSVP engine</p>
+            <p className="text-xs text-emerald-200">RSVP Manager · Milestone 3: email, webhook, AI replies, storage</p>
           </div>
-          <span className="rounded-full bg-emerald-800 px-3 py-1 text-xs text-emerald-100">Simulation only: no emails are sent</span>
+          <span className="rounded-full bg-emerald-800 px-3 py-1 text-xs text-emerald-100">Simulator is a sandbox · Live events send real email</span>
         </div>
       </header>
 
@@ -248,6 +251,8 @@ export default function Home() {
             )}
           </>
         )}
+
+        <LiveEvents pendingFile={pendingFile} fileIsValid={!!result?.valid} />
       </main>
     </div>
   );
