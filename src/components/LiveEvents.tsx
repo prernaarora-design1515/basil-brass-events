@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 
 type Part = { ready: boolean; missing: string[] };
-type Integrations = { supabase: Part; emailSending: Part; emailReceiving: Part; ai: Part; adminAuth: Part; cron: Part };
+type Integrations = { database: Part; emailSending: Part; emailReceiving: Part; ai: Part; adminAuth: Part; cron: Part };
 type EventListItem = { event_key: string; event_id: string; event_name: string; guests: number; started: boolean; closed: boolean; closesAt: number | null };
 type GuestView = {
   guest_id: string; name: string; email: string; vip: boolean; status: string; seats: number; plusOnes: number; plusOnesSpecified: boolean;
@@ -19,7 +19,7 @@ type EventDetail = {
 };
 
 const LABELS: Record<keyof Integrations, string> = {
-  supabase: "Supabase (storage)", emailSending: "Resend (sending)", emailReceiving: "Resend (receiving webhook)", ai: "Anthropic (reply understanding)",
+  database: "Neon (storage)", emailSending: "Resend (sending)", emailReceiving: "Resend (receiving webhook)", ai: "Gemini (reply understanding)",
   adminAuth: "Admin token", cron: "Scheduler secret",
 };
 const BADGE: Record<string, string> = {
