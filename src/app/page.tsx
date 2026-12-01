@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { Guest, Issue, ParseResult } from "@/lib/types";
 import RsvpSimulator from "@/components/RsvpSimulator";
+import ThemeToggle from "@/components/ThemeToggle";
 import LiveEvents from "@/components/LiveEvents";
 
 function Stat({ label, value, tone = "default" }: { label: string; value: React.ReactNode; tone?: "default" | "gold" }) {
@@ -136,15 +137,20 @@ export default function Home() {
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-emerald-950 bg-emerald-900">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div>
-            <h1 className="text-lg font-semibold text-white">Basil <span className="text-amber-400">&amp;</span> Brass Events</h1>
-            <p className="text-xs text-emerald-200">RSVP Manager · Milestone 3: email, webhook, AI replies, storage</p>
+      <div className="mx-auto max-w-6xl px-6 pt-6">
+        <header className="flex items-center justify-between rounded-xl border border-stone-200 bg-white px-5 py-3 shadow-sm">
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-lg font-extrabold uppercase tracking-tight text-stone-900">
+              Basil <span className="rounded-sm bg-amber-400 px-1.5 text-[#1f1d1b]">&amp;</span> Brass
+            </h1>
+            <span className="text-sm text-stone-500">RSVP Manager</span>
           </div>
-          <span className="rounded-full bg-emerald-800 px-3 py-1 text-xs text-emerald-100">Simulator is a sandbox · Live events send real email</span>
-        </div>
-      </header>
+          <div className="flex items-center gap-3">
+            <span className="hidden rounded-full border border-stone-200 px-3 py-1 text-xs text-stone-600 sm:inline">Simulator is a sandbox · Live events send real email</span>
+            <ThemeToggle />
+          </div>
+        </header>
+      </div>
 
       <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
         <Card
@@ -254,6 +260,18 @@ export default function Home() {
 
         <LiveEvents pendingFile={pendingFile} fileIsValid={!!result?.valid} />
       </main>
+
+      <footer className="mx-auto max-w-6xl px-6 pb-10 pt-4">
+        <div className="flex flex-col gap-2 border-t border-stone-200 pt-6 text-xs text-stone-500 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <p className="font-medium text-stone-700">Submitted by Prerna Arora · Mesa School of Business (PG27)</p>
+            <p>AI with Mihirr Sose · Term 2 Mid-term Build: Basil &amp; Brass Events · December 2026</p>
+          </div>
+          <a className="underline hover:text-stone-900" href="https://github.com/prernaarora-design1515/basil-brass-events" target="_blank" rel="noopener noreferrer">
+            GitHub repository
+          </a>
+        </div>
+      </footer>
     </div>
   );
 }

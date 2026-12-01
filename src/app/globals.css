@@ -1,1 +1,73 @@
 @import "tailwindcss";
+
+/*
+ * Theme. The components use Tailwind's stone / emerald / amber / red / sky colours; instead of editing every class,
+ * the palette itself is redefined here: warm cream paper and near-black ink (primary buttons), with status colours kept
+ * semantic (green ok, amber warning, red error). `.dark` swaps the same variables, so every component follows.
+ */
+@theme {
+  --color-stone-50: #f8f4ee;
+  --color-stone-100: #f1ece3;
+  --color-stone-200: #e3ddd1;
+  --color-stone-300: #cfc8ba;
+  --color-stone-900: #1f1d1b;
+
+  /* emerald is the "ink" colour for primary actions */
+  --color-emerald-900: #1f1d1b;
+  --color-emerald-800: #3b3835;
+  --color-emerald-950: #141311;
+
+  --color-amber-400: #f6ea3b;
+
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.625rem;
+}
+
+:root { color-scheme: light; }
+
+.dark {
+  color-scheme: dark;
+  --color-white: #1f1d1b;          /* card surface (and text on light buttons) */
+  --color-stone-50: #151412;       /* page */
+  --color-stone-100: #2a2724;
+  --color-stone-200: #38342f;
+  --color-stone-300: #4a453e;
+  --color-stone-400: #8b857a;
+  --color-stone-500: #a39d92;
+  --color-stone-600: #bdb7ac;
+  --color-stone-700: #d3cdc2;
+  --color-stone-800: #e6e1d7;
+  --color-stone-900: #f3efe7;
+
+  --color-emerald-50: #15261c;
+  --color-emerald-100: #1c3326;
+  --color-emerald-200: #2c5a40;
+  --color-emerald-600: #4aa56f;
+  --color-emerald-700: #6cc58f;
+  --color-emerald-800: #d9d3c8;
+  --color-emerald-900: #f3efe7;
+  --color-emerald-950: #f3efe7;
+
+  --color-red-50: #2b1614;
+  --color-red-100: #3a1c19;
+  --color-red-200: #6b2b27;
+  --color-red-300: #7f3530;
+  --color-red-700: #ff9a92;
+  --color-red-800: #ffb2ab;
+  --color-red-900: #ffc9c4;
+
+  --color-amber-50: #2b2410;
+  --color-amber-100: #3a3014;
+  --color-amber-200: #5c4a14;
+  --color-amber-300: #7a6218;
+  --color-amber-700: #f6ea3b;
+  --color-amber-800: #f0d97a;
+  --color-amber-900: #f6e7a0;
+
+  --color-sky-100: #14293a;
+  --color-sky-800: #9fd0f2;
+  --color-sky-900: #bfe0f7;
+}
+
+h1, h2 { letter-spacing: -0.015em; }
+:focus-visible { outline: 2px solid #f6ea3b; outline-offset: 2px; }
