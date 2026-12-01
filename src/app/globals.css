@@ -1,57 +1,64 @@
 @import "tailwindcss";
 
 /*
- * Theme. The components use Tailwind's stone / emerald / amber / red / sky colours; instead of editing every class,
- * the palette itself is redefined here: warm cream paper and near-black ink (primary buttons), with status colours kept
- * semantic (green ok, amber warning, red error). `.dark` swaps the same variables, so every component follows.
+ * Design system.
+ * 1. Tokens: the components use Tailwind's stone / emerald / amber / red / sky scales. The scales themselves are
+ *    redefined here (soft grey canvas, near-white cards, ink for primary actions, lime accent; status colours stay
+ *    semantic). `.dark` swaps the same variables, so every screen follows without per-component dark classes.
+ * 2. Components: a handful of classes (buttons, chips, fields, panels, tables) used everywhere, so the look is
+ *    changed in one place.
  */
 @theme {
-  /* surfaces */
-  --color-white: #fbfbfc;          /* card */
-  --color-stone-50: #e7e7ea;       /* page canvas */
-  --color-stone-100: #f0f0f2;
-  --color-stone-200: #e2e2e6;
-  --color-stone-300: #cdcdd3;
-  --color-stone-900: #17171a;      /* ink */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
-  /* emerald is the "ink" colour for primary actions */
-  --color-emerald-900: #17171a;
-  --color-emerald-800: #34343a;
-  --color-emerald-950: #0e0e10;
+  --color-white: #fcfcfd;          /* card */
+  --color-stone-50: #ebebee;       /* page canvas */
+  --color-stone-100: #f2f2f4;      /* inset surfaces */
+  --color-stone-200: #e3e3e8;
+  --color-stone-300: #cfcfd6;
+  --color-stone-400: #9a9aa4;
+  --color-stone-500: #6f6f7a;
+  --color-stone-600: #55555f;
+  --color-stone-700: #3d3d45;
+  --color-stone-800: #26262c;
+  --color-stone-900: #141417;      /* ink */
 
-  --color-amber-400: #d6f31f;      /* lime accent */
+  --color-emerald-900: #141417;    /* emerald = ink for primary actions */
+  --color-emerald-800: #2e2e35;
+  --color-emerald-950: #0b0b0d;
 
-  /* shape + depth: soft, large radii and diffuse shadows */
+  --color-amber-400: #d4f21c;      /* lime accent */
+
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
   --radius-xl: 1.75rem;
-  --shadow-sm: 0 14px 34px -16px rgb(20 20 32 / 0.22), 0 1px 2px rgb(20 20 32 / 0.05);
+  --shadow-sm: 0 18px 40px -22px rgb(20 20 32 / 0.28), 0 1px 2px rgb(20 20 32 / 0.04);
 }
 
 :root { color-scheme: light; }
 
 .dark {
   color-scheme: dark;
-  --color-white: #1c1c20;          /* card surface (and text on light buttons) */
-  --color-stone-50: #101012;       /* page */
-  --color-stone-100: #26262b;
-  --color-stone-200: #32323a;
-  --color-stone-300: #45454e;
-  --color-stone-400: #8a8a94;
-  --color-stone-500: #a2a2ac;
-  --color-stone-600: #bcbcc5;
+  --color-white: #1b1b1f;
+  --color-stone-50: #0f0f11;
+  --color-stone-100: #25252a;
+  --color-stone-200: #303037;
+  --color-stone-300: #43434c;
+  --color-stone-400: #7d7d88;
+  --color-stone-500: #a0a0aa;
+  --color-stone-600: #bbbbc4;
   --color-stone-700: #d2d2d9;
   --color-stone-800: #e6e6eb;
-  --color-stone-900: #f2f2f5;
+  --color-stone-900: #f3f3f6;
 
-  --color-emerald-50: #15261c;
-  --color-emerald-100: #1c3326;
-  --color-emerald-200: #2c5a40;
+  --color-emerald-50: #13251a;
+  --color-emerald-100: #1a3324;
+  --color-emerald-200: #2a5a3e;
   --color-emerald-600: #4aa56f;
   --color-emerald-700: #6cc58f;
   --color-emerald-800: #d9d9df;
-  --color-emerald-900: #f2f2f5;
-  --color-emerald-950: #f2f2f5;
+  --color-emerald-900: #f3f3f6;
+  --color-emerald-950: #f3f3f6;
 
   --color-red-50: #2b1614;
   --color-red-100: #3a1c19;
@@ -61,33 +68,85 @@
   --color-red-800: #ffb2ab;
   --color-red-900: #ffc9c4;
 
-  --color-amber-50: #2b2410;
-  --color-amber-100: #3a3014;
-  --color-amber-200: #5c4a14;
-  --color-amber-300: #7a6218;
-  --color-amber-700: #f6ea3b;
-  --color-amber-800: #f0d97a;
-  --color-amber-900: #f6e7a0;
+  --color-amber-50: #29240f;
+  --color-amber-100: #383013;
+  --color-amber-200: #5a4a14;
+  --color-amber-300: #786218;
+  --color-amber-700: #e9f27a;
+  --color-amber-800: #f0e08a;
+  --color-amber-900: #f6eaa8;
 
   --color-sky-100: #14293a;
   --color-sky-800: #9fd0f2;
   --color-sky-900: #bfe0f7;
+
+  --shadow-sm: 0 18px 40px -22px rgb(0 0 0 / 0.7), 0 1px 0 rgb(255 255 255 / 0.03) inset;
 }
 
-h1, h2 { letter-spacing: -0.015em; }
-:focus-visible { outline: 2px solid #f6ea3b; outline-offset: 2px; }
+html { scroll-behavior: smooth; scroll-padding-top: 6rem; }
+body { font-feature-settings: "cv11", "ss01"; }
+h1, h2, h3 { letter-spacing: -0.02em; }
+:focus-visible { outline: 2px solid var(--color-amber-400); outline-offset: 2px; }
+::selection { background: var(--color-amber-400); color: #141417; }
 
-/* Reusable pieces (tokens above do the theming; these are the few things utilities can't express). */
-.demo-card {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  color: #17171a;
+@layer components {
+  /* buttons */
+  .btn {
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition
+      active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-sm { @apply h-8 px-3.5 text-xs; }
+  .btn-primary { @apply bg-stone-900 text-white hover:bg-stone-700; }
+  .btn-secondary { @apply bg-stone-100 text-stone-900 ring-1 ring-stone-200 hover:bg-stone-200; }
+  .btn-warn { @apply bg-amber-400 text-[#141417] hover:brightness-95; }
+
+  /* small labels and pills */
+  .eyebrow { @apply text-[11px] font-semibold tracking-[0.12em] text-stone-500 uppercase; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium; }
+  .dot { @apply inline-block h-1.5 w-1.5 rounded-full bg-current; }
+
+  /* surfaces */
+  .panel { @apply rounded-xl bg-white shadow-sm; }
+  .inset { @apply rounded-2xl bg-stone-100 p-4; }
+
+  /* form fields */
+  .field {
+    @apply h-10 rounded-xl border border-transparent bg-stone-100 px-3 text-sm text-stone-900 outline-none transition
+      placeholder:text-stone-400 focus:border-stone-300 focus:bg-white;
+  }
+
+  /* tables */
+  .table-clean { @apply w-full text-left text-sm; }
+  .table-clean thead th { @apply pb-3 pr-4 text-[11px] font-semibold tracking-[0.08em] text-stone-500 uppercase; }
+  .table-clean tbody td { @apply border-t border-stone-100 py-2.5 pr-4 align-middle; }
+  .table-clean tbody tr { @apply transition-colors hover:bg-stone-100/60; }
+}
+
+/* Signature glow cards (radial gradients cannot be expressed as utilities). Fixed light base in both themes. */
+.glow-pink, .glow-orange { position: relative; overflow: hidden; isolation: isolate; color: #141417; }
+.glow-pink {
   background:
-    radial-gradient(55% 55% at 68% 58%, #ff4d8d 0%, #ff7aa3 38%, rgb(255 190 205 / 0.55) 68%, transparent 100%),
-    radial-gradient(40% 40% at 90% 90%, rgb(255 154 60 / 0.55), transparent 100%),
-    #fbfbfc; /* fixed light surface in both themes so the dark text stays readable */
+    radial-gradient(55% 60% at 70% 58%, #ff4d8d 0%, #ff7aa3 38%, rgb(255 190 205 / 0.5) 68%, transparent 100%),
+    radial-gradient(40% 40% at 92% 92%, rgb(255 154 60 / 0.55), transparent 100%),
+    #fbfbfc;
 }
-.demo-card::before, .demo-card::after { content: ""; position: absolute; border-radius: 9999px; z-index: -1; }
-.demo-card::before { width: 6.5rem; height: 6.5rem; left: 72%; top: 58%; transform: translate(-50%, -50%); border: 1px solid rgb(255 255 255 / 0.7); }
-.demo-card::after { width: 1rem; height: 1rem; left: 72%; top: 58%; transform: translate(-50%, -50%); background: #d6f31f; box-shadow: 0 0 0 0.45rem rgb(255 255 255 / 0.55); }
+.glow-orange {
+  background:
+    radial-gradient(60% 75% at 50% 40%, #ff7a1a 0%, #ff9b3d 35%, rgb(255 196 120 / 0.55) 65%, transparent 100%),
+    radial-gradient(45% 55% at 8% 100%, rgb(160 190 255 / 0.55), transparent 100%),
+    radial-gradient(40% 50% at 100% 0%, rgb(255 110 150 / 0.4), transparent 100%),
+    #fbfbfc;
+}
+.glow-pink::before, .glow-pink::after { content: ""; position: absolute; border-radius: 9999px; z-index: -1; }
+.glow-pink::before { width: 6.5rem; height: 6.5rem; left: 72%; top: 58%; transform: translate(-50%, -50%); border: 1px solid rgb(255 255 255 / 0.75); }
+.glow-pink::after { width: 1rem; height: 1rem; left: 72%; top: 58%; transform: translate(-50%, -50%); background: #d4f21c; box-shadow: 0 0 0 0.45rem rgb(255 255 255 / 0.55); }
+
+/* capacity ruler: ticks plus a marker at --pct */
+.ruler {
+  position: relative; height: 2.25rem;
+  background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.85) 0 1px, transparent 1px 10px) bottom / 100% 55% no-repeat;
+}
+.ruler::after {
+  content: ""; position: absolute; bottom: 0; width: 3px; height: 100%; border-radius: 3px; background: #fff;
+  left: clamp(0%, var(--pct, 0%), calc(100% - 3px)); box-shadow: 0 0 0 3px rgb(255 255 255 / 0.25); transition: left 0.4s ease;
+}

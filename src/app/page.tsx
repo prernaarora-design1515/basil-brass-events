@@ -5,24 +5,37 @@ import type { Guest, Issue, ParseResult } from "@/lib/types";
 import RsvpSimulator from "@/components/RsvpSimulator";
 import ThemeToggle from "@/components/ThemeToggle";
 import LiveEvents from "@/components/LiveEvents";
+import DotDigits from "@/components/DotDigits";
+
+const NAV = [
+  { href: "#upload", label: "Upload" },
+  { href: "#simulate", label: "Simulator" },
+  { href: "#live", label: "Live events" },
+];
 
 function Stat({ label, value, tone = "default" }: { label: string; value: React.ReactNode; tone?: "default" | "gold" }) {
+  const isNumber = typeof value === "number";
   return (
-    <div className="rounded-xl bg-white p-5 shadow-sm">
-      <div className="text-xs font-medium uppercase tracking-wide text-stone-500">{label}</div>
-      <div className={`mt-2 text-3xl font-light tabular-nums ${tone === "gold" ? "text-amber-700" : "text-emerald-900"}`}>{value}</div>
+    <div className="panel p-5">
+      <div className="eyebrow">{label}</div>
+      <div className={`mt-4 ${tone === "gold" ? "text-amber-700" : "text-stone-900"}`}>
+        {isNumber ? <DotDigits value={value} size={5} /> : <span className="text-2xl font-semibold tracking-tight">{value}</span>}
+      </div>
     </div>
   );
 }
 
-function Card({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
+function Card({ title, children, right, step }: { title: string; children: React.ReactNode; right?: React.ReactNode; step?: string }) {
   return (
-    <section className="rounded-xl bg-white shadow-sm">
-      <header className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
-        <h2 className="text-sm font-semibold text-stone-800">{title}</h2>
+    <section className="panel">
+      <header className="flex items-center justify-between gap-3 px-6 pt-5 pb-1">
+        <h2 className="flex items-center gap-2.5 text-[15px] font-semibold text-stone-900">
+          {step && <span className="grid h-6 w-6 place-items-center rounded-full bg-stone-100 text-[11px] font-semibold text-stone-600">{step}</span>}
+          {title}
+        </h2>
         {right}
       </header>
-      <div className="p-6">{children}</div>
+      <div className="p-6 pt-4">{children}</div>
     </section>
   );
 }
@@ -36,18 +49,18 @@ function IssueList({ issues }: { issues: Issue[] }) {
       {list.map((i, idx) => (
         <li
           key={idx}
-          className={`rounded-lg border px-3 py-2 text-sm ${
-            tone === "error" ? "border-red-200 bg-red-50 text-red-900" : "border-amber-200 bg-amber-50 text-amber-900"
+          className={`flex items-start gap-3 rounded-2xl px-4 py-3 text-sm ${
+            tone === "error" ? "bg-red-50 text-red-900" : "bg-amber-50 text-amber-900"
           }`}
         >
-          {loc(i) && <span className="mr-2 rounded bg-white/70 px-1.5 py-0.5 text-xs font-medium">{loc(i)}</span>}
-          {i.message}
+          {loc(i) && <span className="chip shrink-0 bg-white/70 text-stone-700">{loc(i)}</span>}
+          <span className="pt-0.5">{i.message}</span>
         </li>
       ))}
     </ul>
   );
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {errors.length > 0 && (
         <div>
           <h3 className="mb-2 text-sm font-semibold text-red-800">Errors ({errors.length}) — must be fixed before anything can be sent</h3>
@@ -66,23 +79,22 @@ function IssueList({ issues }: { issues: Issue[] }) {
 
 function GuestTable({ guests }: { guests: Guest[] }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
-            <th className="py-2 pr-4">Row</th><th className="py-2 pr-4">ID</th><th className="py-2 pr-4">Name</th>
-            <th className="py-2 pr-4">Email</th><th className="py-2">VIP</th>
+    <div className="max-h-[28rem] overflow-auto">
+      <table className="table-clean">
+        <thead className="sticky top-0 bg-white">
+          <tr>
+            <th>Row</th><th>ID</th><th>Name</th><th>Email</th><th>VIP</th><th />
           </tr>
         </thead>
         <tbody>
           {guests.map((g) => (
-            <tr key={g.row} className={`border-b border-stone-100 ${g.hasError ? "bg-red-50" : ""}`}>
-              <td className="py-2 pr-4 text-stone-400">{g.row}</td>
-              <td className="py-2 pr-4 font-mono text-xs">{g.guest_id || "—"}</td>
-              <td className="py-2 pr-4">{g.name || "—"}</td>
-              <td className="py-2 pr-4">{g.email || <span className="text-red-700">missing</span>}</td>
-              <td className="py-2">
-                {g.vip ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">VIP</span> : <span className="text-stone-400">—</span>}
+            <tr key={g.row} className={g.hasError ? "bg-red-50" : ""}>
+              <td className="text-stone-400 tabular-nums">{g.row}</td>
+              <td className="font-mono text-xs text-stone-500">{g.guest_id || "—"}</td>
+              <td className="font-medium">{g.name || "—"}</td>
+              <td className="text-stone-600">{g.email || <span className="text-red-700">missing</span>}</td>
+              <td>
+                {g.vip ? <span className="chip bg-amber-400 text-[#141417]">VIP</span> : <span className="text-stone-400">—</span>}
               </td>
               <td>{g.hasError && <span className="text-xs font-medium text-red-700">invalid</span>}</td>
             </tr>
@@ -146,82 +158,105 @@ export default function Home() {
   const vips = result?.guests.filter((g) => g.vip) ?? [];
   const e = result?.event;
 
+
+  const stepDone = [!!result?.valid, false, false];
+
   return (
     <div className="min-h-screen">
-      <div className="mx-auto max-w-6xl px-6 pt-6">
-        <header className="flex items-center justify-between rounded-xl bg-white px-6 py-3 shadow-sm">
+      {/* top bar */}
+      <div className="sticky top-0 z-30 px-4 pt-4 sm:px-6">
+        <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 rounded-full bg-white/80 py-2 pr-2 pl-5 shadow-sm ring-1 ring-stone-200/60 backdrop-blur-xl">
           <div className="flex items-baseline gap-3">
-            <h1 className="text-lg font-extrabold uppercase tracking-tight text-stone-900">
-              Basil <span className="rounded-sm bg-amber-400 px-1.5 text-[#1f1d1b]">&amp;</span> Brass
-            </h1>
-            <span className="text-sm text-stone-500">RSVP Manager</span>
+            <span className="text-[15px] font-extrabold tracking-tight text-stone-900 uppercase">
+              Basil <span className="rounded-md bg-amber-400 px-1.5 text-[#141417]">&amp;</span> Brass
+            </span>
+            <span className="hidden text-sm text-stone-500 md:inline">RSVP Manager</span>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden rounded-full border border-stone-200 px-3 py-1 text-xs text-stone-600 sm:inline">Simulator is a sandbox · Live events send real email</span>
-            <ThemeToggle />
-          </div>
+          <nav className="hidden items-center gap-1 sm:flex" aria-label="Sections">
+            {NAV.map((n, i) => (
+              <a key={n.href} href={n.href} className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm text-stone-600 transition hover:bg-stone-100 hover:text-stone-900">
+                <span className={`grid h-5 w-5 place-items-center rounded-full text-[10px] font-semibold ${stepDone[i] ? "bg-amber-400 text-[#141417]" : "bg-stone-100 text-stone-500"}`}>
+                  {stepDone[i] ? "✓" : i + 1}
+                </span>
+                {n.label}
+              </a>
+            ))}
+          </nav>
+          <ThemeToggle />
         </header>
       </div>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-          <Card
-            title="1. Upload event file"
-            right={<a className="text-xs font-medium text-emerald-800 underline" href="/samples/BasilBrass_Input_Template.xlsx" download>Download template</a>}
-          >
-            <div
-              onDragOver={(ev) => { ev.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(ev) => { ev.preventDefault(); setDragging(false); const f = ev.dataTransfer.files?.[0]; if (f) upload(f); }}
-              className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition ${dragging ? "border-emerald-600 bg-emerald-50" : "border-stone-300 bg-stone-50"}`}
-            >
-              <p className="text-sm text-stone-600">Drag &amp; drop the Excel file here, or</p>
-              <button
-                type="button"
-                onClick={() => inputRef.current?.click()}
-                disabled={loading}
-                className="mt-3 rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-              >
-                {loading ? "Validating…" : "Choose .xlsx file"}
-              </button>
-              <input ref={inputRef} data-testid="file-input" type="file" accept=".xlsx" className="hidden"
-                onChange={(ev) => { const f = ev.target.files?.[0]; if (f) upload(f); }} />
-              <p className="mt-3 text-xs text-stone-500">Want a tight venue to test capacity and the waitlist? <a className="underline" href="/samples/BasilBrass_Demo_Capacity.xlsx" download>Download the demo file</a> (12 test guests, capacity 10).</p>
-              <p className="mt-1 text-xs text-stone-500">Needs a <b>Guests</b> sheet (guest_id, name, email, vip) and an <b>Event</b> sheet (one row).</p>
-            </div>
-          </Card>
+      <main className="mx-auto max-w-6xl space-y-6 px-4 pt-10 pb-8 sm:px-6">
+        {/* title row */}
+        <div className="flex flex-wrap items-end justify-between gap-4 px-1">
+          <div>
+            <p className="eyebrow">{e?.event_id ? `Event ${e.event_id}` : "No event loaded"}</p>
+            <h1 className="mt-1 text-3xl font-semibold text-stone-900 sm:text-4xl">{e?.event_name || "RSVP Manager"}</h1>
           </div>
-          <section className="demo-card flex min-h-[15rem] flex-col justify-between rounded-xl p-6 shadow-sm">
-            <div>
-              <h2 className="text-sm font-semibold">Demo</h2>
-              <p className="mt-1 max-w-[12rem] text-sm font-medium">12 guests, capacity 10. Opens the simulator; nothing is emailed.</p>
-            </div>
-            <button
-              type="button"
-              data-testid="load-demo"
-              onClick={loadDemo}
-              disabled={loading}
-              className="self-start rounded-full bg-[#fbfbfc] px-5 py-2 text-sm font-medium text-[#17171a] shadow-sm hover:bg-[#ffffff] disabled:opacity-50"
-            >
-              {loading ? "Loading…" : "Load demo event"}
-            </button>
-          </section>
+          <span className="chip bg-white text-stone-600 shadow-sm ring-1 ring-stone-200/70">
+            <span className="dot text-emerald-600" /> Simulator is a sandbox · Live events send real email
+          </span>
         </div>
 
+        <div id="upload" className="grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <Card
+              step="1"
+              title="Upload event file"
+              right={<a className="btn btn-sm btn-secondary" href="/samples/BasilBrass_Input_Template.xlsx" download>Download template</a>}
+            >
+              <div
+                onDragOver={(ev) => { ev.preventDefault(); setDragging(true); }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(ev) => { ev.preventDefault(); setDragging(false); const f = ev.dataTransfer.files?.[0]; if (f) upload(f); }}
+                className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition ${dragging ? "border-stone-900 bg-amber-50" : "border-stone-300 bg-stone-100"}`}
+              >
+                <div className="mb-3 grid h-11 w-11 place-items-center rounded-full bg-white text-stone-700 shadow-sm">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16" /></svg>
+                </div>
+                <p className="text-sm text-stone-600">Drag &amp; drop the Excel file here, or</p>
+                <button type="button" onClick={() => inputRef.current?.click()} disabled={loading} className="btn btn-primary mt-3">
+                  {loading ? "Validating…" : "Choose .xlsx file"}
+                </button>
+                <input ref={inputRef} data-testid="file-input" type="file" accept=".xlsx" className="hidden"
+                  onChange={(ev) => { const f = ev.target.files?.[0]; if (f) upload(f); }} />
+                <p className="mt-4 text-xs text-stone-500">Needs a <b>Guests</b> sheet (guest_id, name, email, vip) and an <b>Event</b> sheet (one row).</p>
+              </div>
+            </Card>
+          </div>
+          <section className="glow-pink panel flex min-h-[16rem] flex-col justify-between p-6">
+            <div>
+              <span className="chip bg-[#fcfcfd]/85 text-[#141417]">Demo</span>
+              <p className="mt-3 max-w-[12rem] text-sm font-medium">12 guests, capacity 10. Opens the simulator; nothing is emailed.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="load-demo"
+                onClick={loadDemo}
+                disabled={loading}
+                className="btn bg-[#141417] text-[#fcfcfd] hover:bg-[#2e2e35]"
+              >
+                {loading ? "Loading…" : "Load demo event"}
+              </button>
+              <a className="btn btn-sm bg-[#fcfcfd]/85 text-[#141417] hover:bg-[#fcfcfd]" href="/samples/BasilBrass_Demo_Capacity.xlsx" download>Download file</a>
+            </div>
+          </section>
+        </div>
 
         {result && (
           <>
             <div
               role="status"
               data-testid="status-banner"
-              className={`rounded-xl border px-5 py-4 text-sm font-medium ${
-                result.valid ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"
+              className={`flex items-center gap-3 rounded-2xl px-5 py-4 text-sm font-medium ${
+                result.valid ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-900"
               }`}
             >
+              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs text-white ${result.valid ? "bg-emerald-600" : "bg-red-700"}`}>{result.valid ? "✓" : "!"}</span>
               {result.valid
-                ? `✓ ${result.fileName ?? "File"} is valid and ready. ${result.issues.length ? "See warnings below." : ""}`
-                : `✗ ${result.fileName ?? "File"} has problems. Nothing will go out to guests until these are fixed — correct the file and upload it again.`}
+                ? `${result.fileName ?? "File"} is valid and ready. ${result.issues.length ? "See warnings below." : ""}`
+                : `${result.fileName ?? "File"} has problems. Nothing will go out to guests until these are fixed — correct the file and upload it again.`}
             </div>
 
             {result.issues.length > 0 && (
@@ -238,7 +273,7 @@ export default function Home() {
                 </div>
 
                 <Card title="Event details">
-                  <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+                  <dl className="grid grid-cols-1 gap-x-10 gap-y-1 text-sm sm:grid-cols-2">
                     {[
                       ["Event name", e.event_name],
                       ["Event ID", e.event_id],
@@ -247,9 +282,9 @@ export default function Home() {
                       ["Reminder gap", e.reminder_gap_minutes != null ? `${e.reminder_gap_minutes} minutes` : null],
                       ["RSVP window", e.rsvp_window_minutes != null ? `${e.rsvp_window_minutes} minutes after first email` : null],
                     ].map(([k, v]) => (
-                      <div key={String(k)} className="flex justify-between border-b border-stone-100 pb-2">
+                      <div key={String(k)} className="flex justify-between gap-4 border-b border-stone-100 py-2.5">
                         <dt className="text-stone-500">{k}</dt>
-                        <dd className="font-medium">{v === null || v === "" ? <span className="text-red-700">invalid / missing</span> : v}</dd>
+                        <dd className="text-right font-medium">{v === null || v === "" ? <span className="text-red-700">invalid / missing</span> : v}</dd>
                       </div>
                     ))}
                   </dl>
@@ -266,11 +301,16 @@ export default function Home() {
                   {vips.length === 0 ? (
                     <p className="text-sm text-stone-500">No VIPs in this list.</p>
                   ) : (
-                    <ul className="space-y-3">
+                    <ul className="space-y-2">
                       {vips.map((g) => (
-                        <li key={g.row} className="text-sm">
-                          <div className="font-medium">{g.name || "—"} <span className="font-mono text-xs text-stone-400">{g.guest_id}</span></div>
-                          <div className="text-stone-500">{g.email}</div>
+                        <li key={g.row} className="inset flex items-center gap-3 p-3 text-sm">
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-amber-400 text-xs font-bold text-[#141417]">
+                            {(g.name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">{g.name || "—"} <span className="font-mono text-xs text-stone-400">{g.guest_id}</span></div>
+                            <div className="truncate text-xs text-stone-500">{g.email}</div>
+                          </div>
                         </li>
                       ))}
                     </ul>
@@ -279,26 +319,30 @@ export default function Home() {
               </div>
             )}
 
-            {result.valid && result.event ? (
-              <RsvpSimulator key={uploadId} event={result.event} guests={result.guests} />
-            ) : (
-              <div className="rounded-xl border border-stone-200 bg-stone-100 px-5 py-4 text-sm text-stone-600">
-                The RSVP engine stays locked until the file is valid. Fix the errors above and upload again.
-              </div>
-            )}
+            <div id="simulate">
+              {result.valid && result.event ? (
+                <RsvpSimulator key={uploadId} event={result.event} guests={result.guests} />
+              ) : (
+                <div className="inset px-5 py-4 text-sm text-stone-600">
+                  The RSVP engine stays locked until the file is valid. Fix the errors above and upload again.
+                </div>
+              )}
+            </div>
           </>
         )}
 
-        <LiveEvents pendingFile={pendingFile} fileIsValid={!!result?.valid} />
+        <div id="live">
+          <LiveEvents pendingFile={pendingFile} fileIsValid={!!result?.valid} />
+        </div>
       </main>
 
-      <footer className="mx-auto max-w-6xl px-6 pb-10 pt-4">
-        <div className="flex flex-col gap-2 border-t border-stone-200 pt-6 text-xs text-stone-500 sm:flex-row sm:items-center sm:justify-between">
+      <footer className="mx-auto max-w-6xl px-4 pt-4 pb-10 sm:px-6">
+        <div className="flex flex-col gap-3 border-t border-stone-200 pt-6 text-xs text-stone-500 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <p className="font-medium text-stone-700">Submitted by Prerna Arora · Mesa School of Business (PG27)</p>
             <p>AI with Mihirr Sose · Term 2 Mid-term Build: Basil &amp; Brass Events · December 2026</p>
           </div>
-          <a className="underline hover:text-stone-900" href="https://github.com/prernaarora-design1515/basil-brass-events" target="_blank" rel="noopener noreferrer">
+          <a className="btn btn-sm btn-secondary" href="https://github.com/prernaarora-design1515/basil-brass-events" target="_blank" rel="noopener noreferrer">
             GitHub repository
           </a>
         </div>
