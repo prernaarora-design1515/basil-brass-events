@@ -2,12 +2,24 @@
 
 AI-powered RSVP automation for Basil & Brass Events (Mesa AI mid-term).
 
-## Milestone 3: email, webhook, AI replies, persistence (this version)
+## Milestone 4: final reporting and post-deadline emails (this version)
+Everything below reuses the M2 engine and M3 services; there is one send loop and one exit point for every email.
+
+- **Finalise first.** `closeWindow` settles every status and seat and sets `finalizedAt` in the same step. Confirmations, waitlist notices and all host emails are impossible until then (`isFinal`, enforced in `canContact` / `canSendHost`).
+- **Order after the deadline** (`runFinal`): one `[EV-01] ESCALATION [G004]` email per VIP who did not reply or stayed unclear, then one `[EV-01] Final headcount` to the host, then a confirmation to every seated guest and a clear waitlist notice to every guest who did not fit. Declined, opted-out, unreachable and no-reply guests get nothing.
+- **Final headcount email**: one `G001 | ATTENDING | 2` line per guest in sheet order, then the total including plus-ones, the dietary counts (seated people only) and notes (waitlist, unclear-counted-as-not-attending, opt-outs, unstated plus-ones, undeliverable guests, on-time replies that could not be processed).
+- **Recipients and subjects are enforced in one place** (`guardedSend`): the address must be the host or a guest from the Excel sheet, and the subject must start with `[<event id>] `. There is no caterer field and no way to add a recipient.
+- **Exactly-once**: engine flags (`hostReportSentAt`, `escalation.notified`, `confirmationSentAt`, `waitlistNoticeSentAt`) plus stable Resend idempotency keys (`bb/<event>/HOST/FINAL_REPORT/1`, ...). A failing host or guest email is tried at most 3 times, never blocks the others, and is retried by later ticks.
+- **Automated replies** (the professor's workflow replies on the guests' behalf): the sender must match a guest's Excel address; a reply is applied once per email id; the same answer again changes nothing; machine-looking headers (`Auto-Submitted`...) no longer discard an RSVP, a clear yes/no/stop is applied and a vague one is ignored; out-of-office text and bounces are ignored; mail from our own address or receiving domain is ignored; every outbound email is one-shot in the engine, so a loop is structurally impossible (max 5 emails per guest). Post-deadline emails carry `Auto-Submitted: auto-generated` so other auto-responders do not answer them.
+- **No lost or misordered replies**: a reply's place in line and its deadline are judged by when it ARRIVED, not when the AI got to it. At the deadline the system waits (up to 10 minutes) for on-time replies still in the retry queue; any it still cannot read are listed for the host, never guessed.
+- Final post-deadline emails have no STOP line (nothing more will be sent); a "please stop" reply is still honoured.
+
+## Milestone 3: email, webhook, AI replies, persistence
 Stack for the live parts: **Resend** (email in/out), **Gemini** (reads replies), **Neon Postgres** (storage).
 Live integrations in `src/lib/live/`. Every integration sits behind an interface and is injected, so it is tested with fakes.
 Setup steps and what you must create yourself: **`docs/SETUP.md`** (env vars in `.env.example`). Not yet exercised against real accounts.
 
-- `email.ts` Resend sending (idempotency keys, 429/5xx/403 handling), `templates.ts` invitation/reminder/clarification (subjects start `[EV-01]`, every email has a STOP line).
+- `email.ts` Resend sending (idempotency keys, 429/5xx/403 handling), `templates.ts` invitation/reminder/clarification (subjects start `[EV-01]`; invitations, reminders and the clarification have a STOP line).
 - `webhook.ts` Svix signature check, `email.received` + bounce/complaint events, body fetch; `replyText.ts` strips quoted text, spots auto-replies.
 - `ai.ts` Gemini via a forced function call; guardrails: evidence must appear in the message, confidence floor, hedge/disagreement checks. Anything uncertain => clarification, never a guess. AI down => reply stays queued.
 - `store.ts` + `neonStore.ts` + `db/schema.sql`: Neon persistence with optimistic concurrency; exactly-once reply processing.
