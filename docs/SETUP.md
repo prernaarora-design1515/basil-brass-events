@@ -94,3 +94,7 @@ Differences to know about:
 - Bounces land in the Gmail inbox rather than the webhook, so they are not marked undeliverable automatically.
 - Personal Gmail allows roughly 500 recipients per day; school Google Workspace accounts often block app passwords: use a personal Gmail.
 - "Run live checks" logs in to Gmail SMTP and logs out (no message is sent).
+
+## 11. Assessor access (no token needed)
+
+The live-events panel works without any token so the app can be assessed easily. Safeguards instead of a secret: emails can only go to the host and the addresses in the uploaded sheet; at most 40 guests per live event; at most 12 campaigns per 24 hours; at most 5 emails per guest; the sending account cannot be a guest. Re-uploading an event id that has not started (or has fully finished) replaces it; a running event is never overwritten. `ADMIN_TOKEN` is only needed for the owner's read-only "Run live checks". Set `REQUIRE_ADMIN_TOKEN=true` to lock the event API again.
