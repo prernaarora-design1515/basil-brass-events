@@ -41,6 +41,9 @@ export type IntegrationStatus = {
   cron: { ready: boolean; missing: string[] };
 };
 
+/** A receiving domain is a bare hostname such as abc123.resend.app: no "@", no scheme, no spaces, no placeholder text. */
+export const isBareDomain = (d: string) => /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(d);
+
 const need = (pairs: [string, unknown][]) => pairs.filter(([, v]) => !v).map(([k]) => k);
 
 /** Booleans + names of missing variables only. Never values. */
@@ -48,7 +51,7 @@ export function integrationStatus(c: AppConfig): IntegrationStatus {
   const mk = (missing: string[]) => ({ ready: missing.length === 0, missing });
   return {
     database: mk(need([["DATABASE_URL", c.databaseUrl]])),
-    emailSending: mk(need([["RESEND_API_KEY", c.resendApiKey], ["EMAIL_FROM", c.emailFrom], ["RESEND_INBOUND_DOMAIN", c.inboundDomain]])),
+    emailSending: mk(need([["RESEND_API_KEY", c.resendApiKey], ["EMAIL_FROM", c.emailFrom], ["RESEND_INBOUND_DOMAIN", c.inboundDomain && isBareDomain(c.inboundDomain) ? c.inboundDomain : undefined]])),
     emailReceiving: mk(need([["RESEND_API_KEY", c.resendApiKey], ["RESEND_WEBHOOK_SECRET", c.resendWebhookSecret]])),
     ai: mk(need([["GEMINI_API_KEY", c.geminiApiKey]])),
     adminAuth: mk(need([["ADMIN_TOKEN", c.adminToken]])),

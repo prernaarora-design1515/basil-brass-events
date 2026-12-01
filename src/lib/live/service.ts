@@ -6,7 +6,7 @@ import {
 } from "../engine/engine";
 import type { EmailKind, EngineState, GuestRecord, HostAction, ReplyOutcome } from "../engine/types";
 import { extractRsvp, type ExtractMeta, type LlmClient } from "./ai";
-import { EVENT_ID_RE, eventKeyFromAddress, eventKeyOf, integrationStatus, replyAddressFor, type AppConfig } from "./config";
+import { EVENT_ID_RE, eventKeyFromAddress, eventKeyOf, integrationStatus, isBareDomain, replyAddressFor, type AppConfig } from "./config";
 import type { EmailSender } from "./email";
 import { extractReplyText } from "./replyText";
 import { ConflictError, NotFoundError, withEvent, type InboundRow, type InboundStatus, type Store } from "./store";
@@ -182,7 +182,7 @@ async function sendPlan(
   opts: { phaseOk: (s: EngineState) => boolean; maxSends?: number; budgetMs?: number },
 ): Promise<RunResult> {
   if (!deps.sender) throw new ServiceError(503, "not_configured", "Email sending is not configured (RESEND_API_KEY / EMAIL_FROM / RESEND_INBOUND_DOMAIN).");
-  if (!deps.config.inboundDomain) throw new ServiceError(503, "not_configured", "RESEND_INBOUND_DOMAIN is not set, so replies could not be received.");
+  if (!deps.config.inboundDomain || !isBareDomain(deps.config.inboundDomain)) throw new ServiceError(503, "not_configured", "RESEND_INBOUND_DOMAIN is missing or not a bare domain (e.g. abc123.resend.app), so replies could not be received.");
   const maxSends = opts.maxSends ?? 10;
   const budget = opts.budgetMs ?? 20_000;
   const pace = deps.sendPaceMs ?? 600;

@@ -1,5 +1,5 @@
 import { RSVP_SCHEMA, RSVP_TOOL, SYSTEM_PROMPT, parseAiOutput, toGeminiSchema } from "./ai";
-import type { AppConfig } from "./config";
+import { isBareDomain, type AppConfig } from "./config";
 import type { QueryFn } from "./neonStore";
 
 // Read-only live checks of the real integrations. Reports pass/fail and NON-secret facts only:
@@ -96,7 +96,11 @@ export async function checkResend(cfg: AppConfig, origin: string | null, f: type
   } catch (e) {
     out.push(c("resend api key", "fail", `network error: ${errText(e)}`));
   }
-  out.push(c("inbound domain", cfg.inboundDomain ? "pass" : "fail", cfg.inboundDomain ? `replies go to rsvp-<event>@${cfg.inboundDomain}` : "RESEND_INBOUND_DOMAIN is not set"));
+  out.push(
+    !cfg.inboundDomain ? c("inbound domain", "fail", "RESEND_INBOUND_DOMAIN is not set")
+    : !isBareDomain(cfg.inboundDomain) ? c("inbound domain", "fail", `RESEND_INBOUND_DOMAIN is not a bare domain (got "${scrub(cfg.inboundDomain)}"); use only the domain, e.g. abc123.resend.app, with no "@", no placeholder text and no scheme`)
+    : c("inbound domain", "pass", `replies go to rsvp-<event>@${cfg.inboundDomain}`),
+  );
   try {
     const w = await resendGet("/webhooks", cfg.resendApiKey, f);
     if (w.status !== 200) out.push(c("webhook", "warn", `could not list webhooks (HTTP ${w.status}); confirm in the dashboard`));
