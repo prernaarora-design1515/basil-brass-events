@@ -591,6 +591,8 @@ export async function listEventsView(deps: Deps) {
     started: r.state.startedAt !== null,
     closed: r.state.closed,
     closesAt: r.state.closesAt,
+    /** Started, closed and every final email sent: nothing more will ever be sent. */
+    finished: r.state.startedAt !== null && r.state.closed && !hasFinalWork(deps, r.state),
     updated_at: r.updated_at,
   }));
 }
