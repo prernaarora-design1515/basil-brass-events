@@ -122,7 +122,7 @@ type AiOut = {
   evidence: string;
 };
 
-function parseAiOutput(raw: unknown): AiOut | null {
+export function parseAiOutput(raw: unknown): AiOut | null {
   if (typeof raw !== "object" || raw === null) return null;
   const o = raw as Record<string, unknown>;
   const att = ["YES", "NO", "MAYBE", "UNCLEAR", "OPT_OUT"];
