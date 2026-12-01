@@ -90,7 +90,9 @@ export async function startEvent(deps: Deps, key: string) {
   if (!deps.sender) throw new ServiceError(503, "not_configured", "Email sender is not available.");
   const started = await withEvent(deps.store, key, (s) =>
     s.startedAt !== null ? { state: s, result: false } : { state: startCampaign(s, nowOf(deps)), result: true });
-  const run = await runDue(deps, key, { maxSends: 10 });
+  // Invite the WHOLE list now (as far as the time budget allows; anything left goes out on the next tick).
+  // Capping this at a handful would leave later guests uninvited until a scheduler happens to run.
+  const run = await runDue(deps, key, { maxSends: 500, budgetMs: 40_000, kinds: ["INITIAL"] });
   return { started, ...run };
 }
 
@@ -235,9 +237,13 @@ export async function runDue(
   const kinds = (opts.kinds ?? IN_WINDOW).filter((k) => IN_WINDOW.includes(k));
   return sendPlan(
     deps, key,
-    (s) => getDueActions(s, nowOf(deps))
-      .filter((a) => kinds.includes(a.kind) && (!opts.guest_id || a.guest_id === opts.guest_id))
-      .map((a) => guestItem(deps, key, s, s.guests.find((g) => g.guest_id === a.guest_id)!, a.kind)),
+    async (s) => {
+      // A guest whose reply is already with us (queued because the AI/Resend was down) has answered: never remind them.
+      const queued = new Set(await onTimeUnprocessed(deps, key, s));
+      return getDueActions(s, nowOf(deps))
+      .filter((a) => kinds.includes(a.kind) && (!opts.guest_id || a.guest_id === opts.guest_id) && !(a.kind === "REMINDER" && queued.has(a.guest_id)))
+      .map((a) => guestItem(deps, key, s, s.guests.find((g) => g.guest_id === a.guest_id)!, a.kind));
+    },
     { phaseOk: (s) => s.startedAt !== null && !s.closed, maxSends: opts.maxSends, budgetMs: opts.budgetMs },
   );
 }
