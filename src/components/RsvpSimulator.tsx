@@ -109,7 +109,7 @@ export default function RsvpSimulator({ event, guests }: { event: EventDetails; 
   const btn = "rounded border border-stone-300 px-2 py-1 text-xs hover:bg-white";
 
   return (
-    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+    <section className="rounded-xl bg-white shadow-sm">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
         <div>
           <h2 className="text-sm font-semibold text-stone-800">2. RSVP engine (simulation)</h2>

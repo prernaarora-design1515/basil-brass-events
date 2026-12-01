@@ -154,7 +154,7 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
   const toSend = s ? s.guests.filter((g) => g.initialSentAt === null).length : 0;
 
   return (
-    <section className="rounded-xl border border-stone-200 bg-white shadow-sm" data-testid="live-panel">
+    <section className="rounded-xl bg-white shadow-sm" data-testid="live-panel">
       <header className="flex items-center justify-between border-b border-stone-100 px-5 py-3">
         <h2 className="text-sm font-semibold text-stone-800">Live events (real emails)</h2>
         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">Sends real email once started</span>
