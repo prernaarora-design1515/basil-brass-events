@@ -24,6 +24,15 @@ export function checkAdmin(req: Request, config: AppConfig): AuthFailure {
   return null;
 }
 
+/**
+ * Access to the event API. Open by default so the app can be assessed without a secret; abuse is limited by the
+ * recipient rules (only the sheet's addresses), the guest and campaign caps in service.ts, and per-guest email limits.
+ * Set REQUIRE_ADMIN_TOKEN=true to lock it behind ADMIN_TOKEN again.
+ */
+export function checkAccess(req: Request, config: AppConfig): AuthFailure {
+  return config.requireAdminToken ? checkAdmin(req, config) : null;
+}
+
 /** Vercel Cron (and pg_cron) send `Authorization: Bearer <CRON_SECRET>`. */
 export function checkCron(req: Request, config: AppConfig): AuthFailure {
   if (!config.cronSecret) return { status: 503, body: { error: "CRON_SECRET is not set; the scheduler endpoint is disabled." } };

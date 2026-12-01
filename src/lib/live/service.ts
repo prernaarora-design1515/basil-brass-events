@@ -52,6 +52,10 @@ export const CLOSE_GRACE_MS = 10 * 60_000;
 const NO_REPLY_HEADERS = { "Auto-Submitted": "auto-generated" } as const;
 
 // ------------------------------------------------------------------ events ---
+/** Public-demo safety limits (the event API is open so it can be assessed without a secret). */
+export const MAX_LIVE_GUESTS = 40;
+export const MAX_CAMPAIGNS_PER_DAY = 12;
+
 export async function createEvent(deps: Deps, input: { event: EventDetails; guests: Guest[] }): Promise<string> {
   const id = input.event.event_id;
   if (!EVENT_ID_RE.test(id ?? ""))
@@ -68,9 +72,20 @@ export async function createEvent(deps: Deps, input: { event: EventDetails; gues
   const clash = own ? input.guests.find((g) => g.email.trim().toLowerCase() === own) : undefined;
   if (clash)
     throw new ServiceError(422, "guest_is_sender", `Guest ${clash.guest_id} uses the same address as the Gmail sending account, so their replies would be ignored (reply-loop protection). Use a different address for that guest.`);
+  if (input.guests.length > MAX_LIVE_GUESTS)
+    throw new ServiceError(422, "too_many_guests", `A live event can have at most ${MAX_LIVE_GUESTS} guests (this file has ${input.guests.length}). Use the simulation for bigger lists.`);
   const key = eventKeyOf(id);
-  if ((await deps.store.createEvent(key, state)) === "exists")
-    throw new ServiceError(409, "event_exists", `An event with id "${id}" already exists. Event ids must be unique; nothing was overwritten.`);
+  if ((await deps.store.createEvent(key, state)) === "exists") {
+    // Re-running a test with the same event id is normal while assessing. An event that never started, or one that is
+    // completely finished (closed and every final email sent), is replaced; one that is still running is never touched.
+    const old = await deps.store.getEvent(key);
+    const replaceable = old && (old.state.startedAt === null || (old.state.closed && !hasFinalWork(deps, old.state)));
+    if (!replaceable)
+      throw new ServiceError(409, "event_exists", `An event with id "${id}" is still running. Use a different event_id, or wait until it has closed and its final emails are sent. Nothing was overwritten.`);
+    await deps.store.deleteEvent(key);
+    if ((await deps.store.createEvent(key, state)) === "exists")
+      throw new ServiceError(409, "event_exists", `An event with id "${id}" already exists. Nothing was overwritten.`);
+  }
   return key;
 }
 
@@ -93,6 +108,10 @@ function requireReady(deps: Deps, parts: ("emailSending" | "emailReceiving" | "a
  */
 export async function startEvent(deps: Deps, key: string) {
   requireReady(deps, ["emailSending", "emailReceiving", "ai"]);
+  const dayAgo = nowOf(deps) - 24 * 3600_000;
+  const recent = (await deps.store.listEvents()).filter((r) => r.event_key !== key && r.state.startedAt !== null && r.state.startedAt >= dayAgo).length;
+  if (recent >= MAX_CAMPAIGNS_PER_DAY)
+    throw new ServiceError(429, "campaign_limit", `This demo allows at most ${MAX_CAMPAIGNS_PER_DAY} email campaigns per 24 hours (to protect the sending mailbox). Try again later.`);
   if (!deps.sender) throw new ServiceError(503, "not_configured", "Email sender is not available.");
   const started = await withEvent(deps.store, key, (s) =>
     s.startedAt !== null ? { state: s, result: false } : { state: startCampaign(s, nowOf(deps)), result: true });

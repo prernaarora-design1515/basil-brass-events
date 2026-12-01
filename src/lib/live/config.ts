@@ -14,6 +14,8 @@ export type AppConfig = {
   gmailUser?: string;
   gmailAppPassword?: string;
   adminToken?: string;
+  /** When true the event API needs ADMIN_TOKEN. Default false: open for assessors, protected by caps instead. */
+  requireAdminToken: boolean;
   cronSecret?: string;
 };
 
@@ -36,6 +38,7 @@ export function getConfig(env: Env = process.env): AppConfig {
     // Google shows app passwords in groups of four letters; spaces are not part of the password.
     gmailAppPassword: clean(env.GMAIL_APP_PASSWORD)?.replace(/\s+/g, ""),
     adminToken: clean(env.ADMIN_TOKEN),
+    requireAdminToken: clean(env.REQUIRE_ADMIN_TOKEN)?.toLowerCase() === "true",
     cronSecret: clean(env.CRON_SECRET),
   };
 }
@@ -67,7 +70,7 @@ export function integrationStatus(c: AppConfig): IntegrationStatus {
     ])),
     emailReceiving: mk(need([["RESEND_API_KEY", c.resendApiKey], ["RESEND_WEBHOOK_SECRET", c.resendWebhookSecret]])),
     ai: mk(need([["GEMINI_API_KEY", c.geminiApiKey]])),
-    adminAuth: mk(need([["ADMIN_TOKEN", c.adminToken]])),
+    adminAuth: mk(c.requireAdminToken ? need([["ADMIN_TOKEN", c.adminToken]]) : []),
     cron: mk(need([["CRON_SECRET", c.cronSecret]])),
   };
 }
