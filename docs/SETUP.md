@@ -66,6 +66,12 @@ Until a scheduler exists you can press **Run scheduler tick** in the panel. Remi
 `npm i` already includes `pg` as a dev dependency. With any empty Postgres that has `db/schema.sql` applied
 (a Neon branch is ideal, never your real data): `TEST_DATABASE_URL=postgres://... npm test`. The test truncates the two tables.
 
-## Not in this milestone (M4)
-Confirmation and waitlist emails after the deadline, the host's "Final headcount" email, and escalation emails to the host.
-The engine decides these but nothing sends them yet. Nothing ever contacts a caterer.
+## 9. Testing the post-deadline emails safely (M4)
+Use **only your own addresses** as guests and a short window (for example `rsvp_window_minutes = 5`, `reminder_gap_minutes = 2`).
+1. Create and start the event as in step 8. Make one guest a VIP and never reply from the VIP's address.
+2. Reply "yes, bringing 1, vegan" from one address, "can't make it" from another, and set `venue_capacity = 2` so a third "yes" has to be waitlisted.
+3. After the window passes, press **Run scheduler tick** (or let the pinger do it). You should receive, in this order: `[EV-01] ESCALATION [<VIP id>]`, `[EV-01] Final headcount` (lines like `G001 | ATTENDING | 2`, total, dietary counts), then a confirmation / waitlist email at the guests' own addresses.
+4. Press the tick again: nothing more is sent.
+With `onboarding@resend.dev` as `EMAIL_FROM`, Resend only delivers to your own Resend account address, so for a real event with other people's addresses, verify a domain you own in Resend and change `EMAIL_FROM`.
+
+Nothing in this system ever emails a caterer: the only recipients are the host and the guests in the Excel sheet.
