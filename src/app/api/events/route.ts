@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { parseWorkbook } from "@/lib/parseWorkbook";
-import { checkAdmin } from "@/lib/live/auth";
+import { checkAccess } from "@/lib/live/auth";
 import { integrationStatus } from "@/lib/live/config";
 import { authResponse, buildDeps, errorResponse, notConfigured } from "@/lib/live/runtime";
 import { createEvent, listEventsView } from "@/lib/live/service";
@@ -12,7 +12,7 @@ const MAX_BYTES = 4 * 1024 * 1024;
 
 export async function GET(req: Request) {
   const { deps, config } = buildDeps();
-  const denied = checkAdmin(req, config);
+  const denied = checkAccess(req, config);
   if (denied) return authResponse(denied);
   const integrations = integrationStatus(config);
   if (!deps) return NextResponse.json({ integrations, events: [], storeError: "The database is not configured (DATABASE_URL)." });
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
 /** Create a live event from an uploaded Excel file. Re-validates server-side; never trusts the browser's parse. */
 export async function POST(req: Request) {
   const { deps, config } = buildDeps();
-  const denied = checkAdmin(req, config);
+  const denied = checkAccess(req, config);
   if (denied) return authResponse(denied);
   if (!deps) return notConfigured();
   let form: FormData;
