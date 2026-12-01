@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Part = { ready: boolean; missing: string[] };
 type Integrations = { database: Part; emailSending: Part; emailReceiving: Part; ai: Part; adminAuth: Part; cron: Part };
@@ -37,7 +37,15 @@ const INBOUND_TONE: Record<string, string> = {
 const fmt = (t: number | null) => (t ? new Date(t).toLocaleString() : "—");
 
 export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: File | null; fileIsValid: boolean }) {
-  const [token, setToken] = useState("");
+  const [token, setTokenState] = useState("");
+  // Kept in sessionStorage (cleared when the tab closes) so a page refresh does not ask again.
+  useEffect(() => {
+    try { const t = window.sessionStorage.getItem("bb_admin_token"); if (t) setTokenState(t); } catch { /* storage unavailable */ }
+  }, []);
+  const setToken = (t: string) => {
+    setTokenState(t);
+    try { window.sessionStorage.setItem("bb_admin_token", t); } catch { /* storage unavailable */ }
+  };
   const [integrations, setIntegrations] = useState<Integrations | null>(null);
   const [events, setEvents] = useState<EventListItem[] | null>(null);
   const [detail, setDetail] = useState<EventDetail | null>(null);
@@ -128,7 +136,7 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
           <label className="text-xs font-medium text-stone-600">
             Admin token (ADMIN_TOKEN)
             <input data-testid="admin-token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)}
-              className="mt-1 block w-72 rounded-lg border border-stone-300 px-3 py-2 text-sm" placeholder="kept in this tab's memory only" />
+              className="mt-1 block w-72 rounded-lg border border-stone-300 px-3 py-2 text-sm" placeholder="kept for this browser tab only" />
           </label>
           <button data-testid="connect" onClick={load} disabled={busy || !token} className="rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-40">
             {busy ? "Working…" : "Connect / refresh"}
