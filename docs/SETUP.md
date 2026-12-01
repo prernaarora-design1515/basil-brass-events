@@ -75,3 +75,22 @@ Use **only your own addresses** as guests and a short window (for example `rsvp_
 With `onboarding@resend.dev` as `EMAIL_FROM`, Resend only delivers to your own Resend account address, so for a real event with other people's addresses, verify a domain you own in Resend and change `EMAIL_FROM`.
 
 Nothing in this system ever emails a caterer: the only recipients are the host and the guests in the Excel sheet.
+
+## 10. Optional: send through Gmail (no domain needed) (M6)
+Resend only delivers to other people once you verify a domain you own. If you have none, set these Vercel variables (Production) and redeploy:
+
+| Variable | Value |
+|---|---|
+| `EMAIL_PROVIDER` | `gmail` |
+| `GMAIL_USER` | your personal Gmail address |
+| `GMAIL_APP_PASSWORD` | a 16-character app password (Google Account > Security > 2-Step Verification > App passwords) |
+
+Everything else is unchanged: replies still go to `rsvp-<event>@<RESEND_INBOUND_DOMAIN>`, are received by Resend, verified at `/api/webhooks/resend`, read by Gemini and stored in Neon.
+Remove `EMAIL_PROVIDER` (or set it to `resend`) to go back to Resend sending.
+
+Differences to know about:
+- The Gmail account is the visible sender and must not also be a guest (the system would ignore its own address; the app refuses such a list).
+- Gmail has no idempotency keys. The engine records each send and never repeats one, but a crash between sending and saving could send a single email twice.
+- Bounces land in the Gmail inbox rather than the webhook, so they are not marked undeliverable automatically.
+- Personal Gmail allows roughly 500 recipients per day; school Google Workspace accounts often block app passwords: use a personal Gmail.
+- "Run live checks" logs in to Gmail SMTP and logs out (no message is sent).
