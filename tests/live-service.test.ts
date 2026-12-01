@@ -1,91 +1,12 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { getConfig } from "../src/lib/live/config";
-import type { LlmClient } from "../src/lib/live/ai";
-import type { EmailSender, OutboundEmail, SendResult } from "../src/lib/live/email";
 import {
-  ServiceError, createEvent, deleteEvent, eventView, handleResendWebhook, processInbound, requeueFailed, runDue, startEvent, tick, tickEvent,
-  type Deps,
+  MAX_INBOUND_ATTEMPTS, ServiceError, createEvent, deleteEvent, eventView, handleResendWebhook, processInbound, requeueFailed, runDue, startEvent, tick, tickEvent,
 } from "../src/lib/live/service";
-import { MemoryStore, type Store } from "../src/lib/live/store";
-import type { InboundFetcher, InboundEmail } from "../src/lib/live/webhook";
-
-const MIN = 60_000;
-const T0 = 1_800_000_000_000;
-const SECRET_RAW = Buffer.from("test-signing-secret");
-const ENV = {
-  RESEND_API_KEY: "re_x", EMAIL_FROM: "Basil <hi@x.com>", RESEND_INBOUND_DOMAIN: "in.example.com", RESEND_WEBHOOK_SECRET: "whsec_" + SECRET_RAW.toString("base64"),
-  DATABASE_URL: "postgres://u:p@h/db", GEMINI_API_KEY: "g", ADMIN_TOKEN: "t", CRON_SECRET: "c",
-};
-const EVENT = { event_id: "EV-01", event_name: "Dinner", venue_capacity: 10, host_email: "host@x.com", reminder_gap_minutes: 10, rsvp_window_minutes: 60 };
-const guests = (...specs: [string, boolean?][]) => specs.map(([id, vip], i) => ({ row: i + 2, guest_id: id, name: `Guest ${id}`, email: `${id.toLowerCase()}@guests.com`, vip: !!vip, hasError: false }));
-
-class FakeSender implements EmailSender {
-  sent: OutboundEmail[] = [];
-  script: SendResult[] = [];
-  async send(e: OutboundEmail): Promise<SendResult> {
-    const next = this.script.shift();
-    if (next) { if (next.ok) this.sent.push(e); return next; }
-    this.sent.push(e);
-    return { ok: true, id: `em_${this.sent.length}` };
-  }
-  to = (kind: string) => this.sent.filter((e) => e.idempotencyKey.includes(`/${kind}/`));
-}
-
-/** Scripted "model": picks an answer by looking for a keyword in the reply. */
-const scriptedLlm = (): LlmClient & { calls: number; down: boolean } => {
-  const o = {
-    calls: 0, down: false,
-    async callTool(a: { user: string }) {
-      o.calls++;
-      if (o.down) return { ok: false as const, error: "AI down", retryable: true };
-      const t = a.user.toLowerCase();
-      const base = { dietary: [] as string[], plus_one_dietary: [] as string[], confidence: 0.95 };
-      if (t.includes("count me in with 2")) return { ok: true as const, input: { ...base, attendance: "YES", plus_ones_status: "stated", plus_ones: 2, evidence: "count me in with 2" } };
-      if (t.includes("i'll be there")) return { ok: true as const, input: { ...base, attendance: "YES", plus_ones_status: "not_mentioned", plus_ones: null, evidence: "i'll be there" } };
-      if (t.includes("can't make it")) return { ok: true as const, input: { ...base, attendance: "NO", plus_ones_status: "not_mentioned", plus_ones: null, evidence: "can't make it" } };
-      return { ok: true as const, input: { ...base, attendance: "UNCLEAR", plus_ones_status: "unclear", plus_ones: null, evidence: "" } };
-    },
-  };
-  return o;
-};
-
-class FakeFetcher implements InboundFetcher {
-  bodies = new Map<string, Partial<InboundEmail>>();
-  fail = false;
-  async fetch(id: string) {
-    if (this.fail) return { ok: false as const, error: "503", retryable: true };
-    const b = this.bodies.get(id);
-    if (!b) return { ok: false as const, error: "404", retryable: true };
-    return { ok: true as const, email: { text: null, html: null, headers: {}, authentication: null, ...b } };
-  }
-}
-
-function world(opts: { env?: Record<string, string | undefined>; guestSpecs?: [string, boolean?][]; withAi?: boolean } = {}) {
-  const clock = { now: T0 };
-  const store = new MemoryStore();
-  const sender = new FakeSender();
-  const llm = scriptedLlm();
-  const fetcher = new FakeFetcher();
-  const deps: Deps & { store: MemoryStore } = {
-    store, sender, llm: opts.withAi === false ? null : llm, inboundFetcher: fetcher, config: getConfig(opts.env ?? ENV),
-    now: () => clock.now, sleep: async () => {}, sendPaceMs: 0,
-  };
-  const gs = guests(...(opts.guestSpecs ?? [["G001", true], ["G002"], ["G003"]]));
-  return { clock, store, sender, llm, fetcher, deps, gs, advance: (m: number) => (clock.now += m * MIN) };
-}
-const state = async (w: ReturnType<typeof world>) => (await w.store.getEvent("ev-01"))!.state;
-const guest = async (w: ReturnType<typeof world>, id: string) => (await state(w)).guests.find((g) => g.guest_id === id)!;
-async function started(opts?: Parameters<typeof world>[0]) {
-  const w = world(opts);
-  await createEvent(w.deps, { event: EVENT, guests: w.gs });
-  await startEvent(w.deps, "ev-01");
-  return w;
-}
-const inbound = (w: ReturnType<typeof world>, id: string, from: string, text: string, extra: Partial<InboundEmail> = {}, subject = "Re: [EV-01] You're invited") => {
-  w.fetcher.bodies.set(id, { text, ...extra });
-  return processInbound(w.deps, { emailId: id, from, to: ["rsvp-ev-01@in.example.com"], subject });
-};
+import { getConfig } from "../src/lib/live/config";
+import type { Store } from "../src/lib/live/store";
+import type { InboundEmail } from "../src/lib/live/webhook";
+import { ENV, EVENT, MIN, SECRET_RAW, T0, closeOnly, guest, guests, inbound, started, state, world } from "./helpers";
 
 describe("createEvent / deleteEvent", () => {
   it("creates, lower-cases the key, never overwrites", async () => {
@@ -216,11 +137,11 @@ describe("sending (invitations, reminders)", () => {
     expect(new Set(keys).size).toBe(1); // same key each time => Resend dedupes the repeat
     expect((await guest(w, "G001")).initialSentAt).not.toBeNull();
   });
-  it("does not send waitlist notices or confirmations in this milestone, even after close", async () => {
+  it("runDue (the in-window sender) never sends confirmations or waitlist notices, even after close", async () => {
     const w = await started({ guestSpecs: [["G001"], ["G002"]], env: ENV });
     await inbound(w, "m1", "g001@guests.com", "count me in with 2");
     w.advance(61);
-    await tickEvent(w.deps, "ev-01");
+    await closeOnly(w);
     expect((await state(w)).closed).toBe(true);
     await runDue(w.deps, "ev-01");
     expect(w.sender.sent.every((e) => /\/(INITIAL|REMINDER|CLARIFICATION)\//.test(e.idempotencyKey))).toBe(true);
@@ -323,7 +244,7 @@ describe("inbound replies", () => {
     const w = await started();
     w.llm.down = true;
     w.fetcher.bodies.set("m1", { text: "count me in with 2" });
-    for (let i = 0; i < 6; i++) await processInbound(w.deps, { emailId: "m1", from: "g001@guests.com", to: ["rsvp-ev-01@in.example.com"], subject: "x" });
+    for (let i = 0; i < MAX_INBOUND_ATTEMPTS + 1; i++) await processInbound(w.deps, { emailId: "m1", from: "g001@guests.com", to: ["rsvp-ev-01@in.example.com"], subject: "x" });
     expect((await w.store.listInbound({ statuses: ["failed"] })).map((r) => r.message_id)).toEqual(["m1"]);
     w.llm.down = false;
     expect(await requeueFailed(w.deps, "ev-01")).toBe(1);
@@ -372,7 +293,6 @@ describe("tick / deadline", () => {
     expect(s.closed).toBe(true);
     expect(s.escalations.map((e) => `${e.guest_id}:${e.reason}`).sort()).toEqual(["V1:VIP_NO_REPLY", "V2:VIP_UNCLEAR"]);
     expect(s.guests.find((g) => g.guest_id === "V3")?.status).toBe("ATTENDING");
-    expect(w.sender.sent.every((e) => !/\/(CONFIRMATION|WAITLIST_NOTICE)\//.test(e.idempotencyKey))).toBe(true);
   });
   it("does not close early, and is a no-op for unstarted or already closed events", async () => {
     const w = await started();
@@ -381,7 +301,7 @@ describe("tick / deadline", () => {
     expect((await state(w)).closed).toBe(false);
     w.advance(40);
     await tickEvent(w.deps, "ev-01");
-    expect((await tickEvent(w.deps, "ev-01"))).toMatchObject({ action: "skipped", detail: "closed" });
+    expect((await tickEvent(w.deps, "ev-01"))).toMatchObject({ action: "skipped", detail: "closed; all final emails sent" });
   });
   it("one broken event does not stop the others", async () => {
     const w = await started();

@@ -119,12 +119,24 @@ describe("reply text extraction", () => {
     expect(htmlToText("<p>Yes&nbsp;please</p><br>bye")).toContain("Yes please");
     expect(extractReplyText({ email: em({ html: "<div>Count me in</div>" }), subject: "Re: x", from: "a@x.com" })).toMatchObject({ kind: "text", text: "Count me in" });
   });
-  it("detects auto-replies and empty mail", () => {
-    expect(extractReplyText({ email: em({ text: "I'm away", headers: { "auto-submitted": "auto-replied" } }), subject: "x", from: "a@x.com" }).kind).toBe("auto_reply");
+  it("ignores bounces and out-of-office mail outright, and detects empty mail", () => {
     expect(extractReplyText({ email: em({ text: "away" }), subject: "Automatic reply: hi", from: "a@x.com" }).kind).toBe("auto_reply");
+    expect(extractReplyText({ email: em({ text: "away" }), subject: "Out of office: hi", from: "a@x.com" }).kind).toBe("auto_reply");
     expect(extractReplyText({ email: em({ text: "bounce" }), subject: "x", from: "MAILER-DAEMON@x.com" }).kind).toBe("auto_reply");
+    expect(extractReplyText({ email: em({ text: "bounce" }), subject: "x", from: "postmaster@x.com" }).kind).toBe("auto_reply");
     expect(extractReplyText({ email: em({ text: "  \n " }), subject: "x", from: "a@x.com" }).kind).toBe("empty");
     expect(extractReplyText({ email: em({ text: "> only quoted" }), subject: "x", from: "a@x.com" }).kind).toBe("empty");
+  });
+  it("a machine-looking header alone does not discard an RSVP: it is returned as text, flagged as automated", () => {
+    const flagged = (headers: Record<string, string>, from = "a@x.com") =>
+      extractReplyText({ email: em({ text: "yes I will come", headers }), subject: "Re: [EV-01] hi", from });
+    expect(flagged({ "auto-submitted": "auto-replied" })).toMatchObject({ kind: "text", text: "yes I will come", automated: "Auto-Submitted header" });
+    expect(flagged({ "auto-submitted": "auto-generated" })).toMatchObject({ kind: "text", automated: "Auto-Submitted header" });
+    expect(flagged({ "x-autoreply": "yes" })).toMatchObject({ kind: "text", automated: "auto-responder header" });
+    expect(flagged({ precedence: "bulk" })).toMatchObject({ kind: "text", automated: "Precedence header" });
+    expect(flagged({}, "noreply@x.com")).toMatchObject({ kind: "text", automated: "no-reply sender" });
+    // "Auto-Submitted: no" is what a human mail client sends: not flagged at all
+    expect(flagged({ "auto-submitted": "no" })).toEqual({ kind: "text", text: "yes I will come" });
   });
   it("caps very long replies", () => {
     const r = extractReplyText({ email: em({ text: "yes ".repeat(5000) }), subject: "x", from: "a@x.com" });
