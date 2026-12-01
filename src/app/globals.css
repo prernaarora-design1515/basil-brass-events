@@ -86,7 +86,7 @@ h1, h2 { letter-spacing: -0.015em; }
   background:
     radial-gradient(55% 55% at 68% 58%, #ff4d8d 0%, #ff7aa3 38%, rgb(255 190 205 / 0.55) 68%, transparent 100%),
     radial-gradient(40% 40% at 90% 90%, rgb(255 154 60 / 0.55), transparent 100%),
-    var(--color-white);
+    #fbfbfc; /* fixed light surface in both themes so the dark text stays readable */
 }
 .demo-card::before, .demo-card::after { content: ""; position: absolute; border-radius: 9999px; z-index: -1; }
 .demo-card::before { width: 6.5rem; height: 6.5rem; left: 72%; top: 58%; transform: translate(-50%, -50%); border: 1px solid rgb(255 255 255 / 0.7); }

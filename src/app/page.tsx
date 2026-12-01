@@ -202,7 +202,7 @@ export default function Home() {
               data-testid="load-demo"
               onClick={loadDemo}
               disabled={loading}
-              className="self-start rounded-full bg-[#fbfbfc] px-5 py-2 text-sm font-medium text-[#17171a] shadow-sm hover:bg-white disabled:opacity-50"
+              className="self-start rounded-full bg-[#fbfbfc] px-5 py-2 text-sm font-medium text-[#17171a] shadow-sm hover:bg-[#ffffff] disabled:opacity-50"
             >
               {loading ? "Loading…" : "Load demo event"}
             </button>
