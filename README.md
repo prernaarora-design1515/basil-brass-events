@@ -2,7 +2,16 @@
 
 AI-powered RSVP automation for Basil & Brass Events (Mesa AI mid-term).
 
-## Milestone 4: final reporting and post-deadline emails (this version)
+**Live app:** https://basil-brass-events.vercel.app (deployed from `main` of this repo)
+
+## Overview
+Upload the event Excel file (Guests + Event sheets) → the app validates it → invitations go to the guests' own addresses → replies arrive via a Resend inbound webhook → Gemini extracts the RSVP (with guardrails) → the engine updates state (capacity, plus-ones, VIP priority, waitlist) and sends clarifications/confirmations → after the deadline the host gets the final headcount, VIP escalations and seating/waitlist emails. State lives in Neon Postgres.
+
+- **Status:** M1–M5 complete and tested (`npm test`). M6 live-integration work: email can be sent via Resend (default) or optionally Gmail SMTP (`EMAIL_PROVIDER=gmail`), with a read-only "Run live checks" panel (admin-gated) that verifies database, Gemini, sender and webhook configuration.
+- **Without credentials** the dashboard runs a full offline simulation; nothing is emailed.
+- **Setup:** `docs/SETUP.md`. **Audit against the brief:** `docs/EXAM_AUDIT.md`.
+
+## Milestone 4: final reporting and post-deadline emails
 Everything below reuses the M2 engine and M3 services; there is one send loop and one exit point for every email.
 
 - **Finalise first.** `closeWindow` settles every status and seat and sets `finalizedAt` in the same step. Confirmations, waitlist notices and all host emails are impossible until then (`isFinal`, enforced in `canContact` / `canSendHost`).
@@ -17,7 +26,7 @@ Everything below reuses the M2 engine and M3 services; there is one send loop an
 ## Milestone 3: email, webhook, AI replies, persistence
 Stack for the live parts: **Resend** (email in/out), **Gemini** (reads replies), **Neon Postgres** (storage).
 Live integrations in `src/lib/live/`. Every integration sits behind an interface and is injected, so it is tested with fakes.
-Setup steps and what you must create yourself: **`docs/SETUP.md`** (env vars in `.env.example`). Not yet exercised against real accounts.
+Setup steps and what you must create yourself: **`docs/SETUP.md`** (env vars in `.env.example`).
 
 - `email.ts` Resend sending (idempotency keys, 429/5xx/403 handling), `templates.ts` invitation/reminder/clarification (subjects start `[EV-01]`; invitations, reminders and the clarification have a STOP line).
 - `webhook.ts` Svix signature check, `email.received` + bounce/complaint events, body fetch; `replyText.ts` strips quoted text, spots auto-replies.
