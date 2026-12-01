@@ -15,6 +15,11 @@ type EventDetail = {
   state: { config: { event_id: string; event_name: string; venue_capacity: number }; guests: GuestView[]; startedAt: number | null; closesAt: number | null; closed: boolean; escalations: { guest_id: string; name: string; reason: string }[]; sendFailures?: Record<string, number> };
   summary: { seatsUsed: number; seatsRemaining: number; attending: number; waitlisted: number; unclearCount: number };
   due: { guest_id: string; kind: string }[];
+  final: {
+    finalized: boolean; hostReportSent: boolean; hostEmailsDue: number;
+    escalations: { guest_id: string; name: string; reason: string; notified: boolean }[];
+    report: { lines: { guest_id: string; status: string; seats: number }[]; totalHeadcount: number; dietary: Record<string, number> };
+  } | null;
   inbound: InboundView[];
 };
 
@@ -177,11 +182,25 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
                     <span className="text-stone-500">{s.closed ? "Window closed" : s.startedAt ? `Window closes ${fmt(s.closesAt)}` : "Not started"}</span>
                   </div>
 
-                  {s.escalations.map((e) => (
-                    <div key={e.guest_id} data-testid="live-escalation" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
-                      <b>ESCALATION [{e.guest_id}]</b>: VIP {e.name} {e.reason === "VIP_UNCLEAR" ? "never gave a clear answer" : "did not reply"}. Not counted; the host must be told (host emails arrive with the next milestone).
+                  {s.escalations.map((e) => {
+                    const sent = detail.final?.escalations.find((x) => x.guest_id === e.guest_id)?.notified;
+                    return (
+                      <div key={e.guest_id} data-testid="live-escalation" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+                        <b>ESCALATION [{e.guest_id}]</b>: VIP {e.name} {e.reason === "VIP_UNCLEAR" ? "never gave a clear answer" : "did not reply"}. Not counted. {sent ? "The host has been emailed." : "The host email is queued and goes out on the next scheduler tick."}
+                      </div>
+                    );
+                  })}
+
+                  {detail.final && (
+                    <div data-testid="live-final" className="rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm">
+                      <div className="mb-1 font-semibold text-stone-800">Final headcount: {detail.final.report.totalHeadcount} seats (allocation frozen)</div>
+                      <div className="text-xs text-stone-600">
+                        {detail.final.hostReportSent ? "Emailed to the host." : "Host email queued: it goes out on the next scheduler tick."}
+                        {" "}Confirmations and waitlist notices go to guests only after the allocation is final.
+                        {Object.keys(detail.final.report.dietary).length > 0 && <> Dietary: {Object.entries(detail.final.report.dietary).map(([d, n]) => `${d} ${n}`).join(", ")}.</>}
+                      </div>
                     </div>
-                  ))}
+                  )}
 
                   <div className="flex flex-wrap items-center gap-2">
                     {!s.startedAt && !confirmStart && (
@@ -195,7 +214,7 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
                       </div>
                     )}
                     {s.startedAt && !s.closed && <button data-testid="run-now" onClick={() => action("run")} disabled={busy} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium hover:bg-stone-50 disabled:opacity-40">Send due messages now ({detail.due.length})</button>}
-                    {s.startedAt && <button onClick={() => action("tick")} disabled={busy} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium hover:bg-stone-50 disabled:opacity-40">Run scheduler tick</button>}
+                    {s.startedAt && <button data-testid="tick-now" onClick={() => action("tick")} disabled={busy} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium hover:bg-stone-50 disabled:opacity-40">Run scheduler tick</button>}
                     {detail.inbound.some((r) => r.status === "failed") && <button onClick={() => action("requeue")} disabled={busy} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium hover:bg-stone-50 disabled:opacity-40">Re-queue failed replies</button>}
                     <button onClick={() => open(detail.event_key)} disabled={busy} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium hover:bg-stone-50 disabled:opacity-40">Refresh</button>
                   </div>

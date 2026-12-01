@@ -197,8 +197,8 @@ export default function RsvpSimulator({ event, guests }: { event: EventDetails; 
                 {state.escalations.map((e) => (
                   <div key={e.guest_id} data-testid="escalation" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
                     <b>ESCALATION [{e.guest_id}]</b>: VIP {e.name}{" "}
-                    {e.reason === "VIP_UNCLEAR" ? "never gave a clear answer by the deadline" : "did not reply by the deadline"}. Not counted in the headcount. The host should be
-                    told straight away (host emails arrive with the next milestone).
+                    {e.reason === "VIP_UNCLEAR" ? "never gave a clear answer by the deadline" : "did not reply by the deadline"}. Not counted in the headcount. In a live event the host is
+                    emailed straight away (subject <code>[{state.config.event_id}] ESCALATION [{e.guest_id}]</code>); this simulator sends no email.
                   </div>
                 ))}
                 <div className="rounded-lg border border-stone-200 bg-stone-50 p-4">
