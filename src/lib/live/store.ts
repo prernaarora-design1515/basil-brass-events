@@ -71,7 +71,9 @@ export class MemoryStore implements Store {
   events = new Map<string, EventRow>();
   inbound = new Map<string, InboundRow>();
   private tick = 0;
-  private ts = () => new Date(Date.UTC(2026, 0, 1) + ++this.tick * 1000).toISOString();
+  /** Tests pass the same clock they give the service, so "created_at" (= when a message arrived) lines up with it. */
+  constructor(private clock?: () => number) {}
+  private ts = () => (this.clock ? new Date(this.clock()).toISOString() : new Date(Date.UTC(2026, 0, 1) + ++this.tick * 1000).toISOString());
 
   async createEvent(key: string, state: EngineState) {
     if (this.events.has(key)) return "exists" as const;

@@ -4,6 +4,8 @@ export type OutboundEmail = {
   text: string;
   html?: string;
   replyTo?: string;
+  /** Extra headers, e.g. `Auto-Submitted: auto-generated` on emails that must never be auto-answered. */
+  headers?: Record<string, string>;
   idempotencyKey: string;
 };
 
@@ -33,7 +35,7 @@ export class ResendSender implements EmailSender {
           Authorization: `Bearer ${this.opts.apiKey}`,
           "Content-Type": "application/json",
           "Idempotency-Key": email.idempotencyKey,
-          "User-Agent": "basil-brass-events/0.3",
+          "User-Agent": "basil-brass-events/0.4",
         },
         body: JSON.stringify({
           from: this.opts.from,
@@ -42,6 +44,7 @@ export class ResendSender implements EmailSender {
           text: email.text,
           html: email.html,
           reply_to: email.replyTo,
+          ...(email.headers && Object.keys(email.headers).length ? { headers: email.headers } : {}),
         }),
       });
       const raw = await res.text();

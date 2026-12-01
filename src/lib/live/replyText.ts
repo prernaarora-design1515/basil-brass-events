@@ -40,25 +40,40 @@ export function stripQuoted(text: string): string {
   return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-const AUTO_SUBJECT = /^(automatic reply|auto(matic)?[\s-]?reply|autoreply|out of office|ooo\b|undeliverable|delivery status notification|mail delivery (failed|subsystem)|returned mail)/i;
-const AUTO_SENDER = /(mailer-daemon|postmaster|no-?reply|donotreply)@/i;
+// Never an RSVP: bounce notices and out-of-office text. Ignored outright.
+const NOT_AN_RSVP_SUBJECT = /^(automatic reply|auto(matic)?[\s-]?reply|autoreply|out of office|ooo\b|undeliverable|delivery status notification|mail delivery (failed|subsystem)|returned mail)/i;
+const SYSTEM_SENDER = /(mailer-daemon|postmaster)@/i;
+const NO_REPLY_SENDER = /(no-?reply|donotreply)@/i;
 
 export type ReplyExtraction =
-  | { kind: "text"; text: string }
+  | { kind: "text"; text: string; /** Set when only a header suggests a machine sent it: apply it only if it is a clear answer. */ automated?: string }
   | { kind: "auto_reply"; reason: string }
   | { kind: "empty" };
 
-/** Decide whether an inbound message is a human reply, and extract just their words. */
+/**
+ * Decide whether an inbound message is a reply to act on, and extract just the words in it.
+ *
+ * A guest's reply may legitimately come from an automated workflow (the professor's workflow automates the guests' replies), so a
+ * machine-looking header alone must not discard an RSVP. We split the signals in two:
+ *  - clearly not an RSVP (bounce, system sender, "Automatic reply"/"Out of office" subject): ignored outright;
+ *  - merely machine-flagged (Auto-Submitted, auto-responder or Precedence header, no-reply sender): returned as text
+ *    with `automated` set, and the caller applies it only when it is a clear yes / no / stop. A vague one is dropped,
+ *    so an out-of-office can neither trigger the one clarification email nor count as an answer.
+ * Neither path can cause a reply loop: every email we send is gated by the engine's one-shot rules.
+ */
 export function extractReplyText(args: { email: InboundEmail; subject: string; from: string }): ReplyExtraction {
   const { email, subject, from } = args;
   const h = email.headers;
-  if (h["auto-submitted"] && h["auto-submitted"].toLowerCase() !== "no") return { kind: "auto_reply", reason: "Auto-Submitted header" };
-  if (h["x-autoreply"] || h["x-autorespond"]) return { kind: "auto_reply", reason: "auto-responder header" };
-  if (/^(bulk|auto_reply|junk)$/i.test(h["precedence"] ?? "")) return { kind: "auto_reply", reason: "Precedence header" };
-  if (AUTO_SUBJECT.test(subject.trim())) return { kind: "auto_reply", reason: "automatic-reply subject" };
-  if (AUTO_SENDER.test(from)) return { kind: "auto_reply", reason: "system sender" };
+  if (NOT_AN_RSVP_SUBJECT.test(subject.trim())) return { kind: "auto_reply", reason: "automatic-reply subject" };
+  if (SYSTEM_SENDER.test(from)) return { kind: "auto_reply", reason: "system sender" };
+
+  let automated: string | undefined;
+  if (h["auto-submitted"] && h["auto-submitted"].toLowerCase() !== "no") automated = "Auto-Submitted header";
+  else if (h["x-autoreply"] || h["x-autorespond"]) automated = "auto-responder header";
+  else if (/^(bulk|auto_reply|junk)$/i.test(h["precedence"] ?? "")) automated = "Precedence header";
+  else if (NO_REPLY_SENDER.test(from)) automated = "no-reply sender";
 
   const source = email.text && email.text.trim() ? email.text : email.html ? htmlToText(email.html) : "";
   const text = stripQuoted(source).slice(0, MAX_CHARS).trim();
-  return text ? { kind: "text", text } : { kind: "empty" };
+  return text ? { kind: "text", text, ...(automated ? { automated } : {}) } : { kind: "empty" };
 }
