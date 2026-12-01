@@ -62,6 +62,12 @@ export async function createEvent(deps: Deps, input: { event: EventDetails; gues
   } catch (e) {
     throw new ServiceError(400, "invalid_event", e instanceof Error ? e.message : String(e));
   }
+  // With Gmail as the sender, a guest at the sending account's own address could never be heard: our own-address
+  // guard (which prevents reply loops) would discard their reply. Refuse it up front instead of silently losing RSVPs.
+  const own = deps.config.emailProvider === "gmail" ? deps.config.gmailUser : undefined;
+  const clash = own ? input.guests.find((g) => g.email.trim().toLowerCase() === own) : undefined;
+  if (clash)
+    throw new ServiceError(422, "guest_is_sender", `Guest ${clash.guest_id} uses the same address as the Gmail sending account, so their replies would be ignored (reply-loop protection). Use a different address for that guest.`);
   const key = eventKeyOf(id);
   if ((await deps.store.createEvent(key, state)) === "exists")
     throw new ServiceError(409, "event_exists", `An event with id "${id}" already exists. Event ids must be unique; nothing was overwritten.`);
@@ -181,7 +187,7 @@ async function sendPlan(
   plan: (state: EngineState) => PlanItem[] | Promise<PlanItem[]>,
   opts: { phaseOk: (s: EngineState) => boolean; maxSends?: number; budgetMs?: number },
 ): Promise<RunResult> {
-  if (!deps.sender) throw new ServiceError(503, "not_configured", "Email sending is not configured (RESEND_API_KEY / EMAIL_FROM / RESEND_INBOUND_DOMAIN).");
+  if (!deps.sender) throw new ServiceError(503, "not_configured", "Email sending is not configured (RESEND_API_KEY + EMAIL_FROM, or EMAIL_PROVIDER=gmail with GMAIL_USER + GMAIL_APP_PASSWORD; and RESEND_INBOUND_DOMAIN).");
   if (!deps.config.inboundDomain || !isBareDomain(deps.config.inboundDomain)) throw new ServiceError(503, "not_configured", "RESEND_INBOUND_DOMAIN is missing or not a bare domain (e.g. abc123.resend.app), so replies could not be received.");
   const maxSends = opts.maxSends ?? 10;
   const budget = opts.budgetMs ?? 20_000;
@@ -372,7 +378,7 @@ const TERMINAL: InboundStatus[] = ["applied", "rejected", "ignored", "unmatched"
 /** True for the system's own From address or anything on its receiving domain. */
 const isOwnAddress = (from: string, c: AppConfig) => {
   const f = bareEmail(from);
-  const own = c.emailFrom ? bareEmail(c.emailFrom) : null;
+  const own = c.emailProvider === "gmail" ? (c.gmailUser ?? null) : c.emailFrom ? bareEmail(c.emailFrom) : null;
   const dom = c.inboundDomain?.trim().toLowerCase();
   return (own !== null && f === own) || (!!dom && f.endsWith(`@${dom}`));
 };

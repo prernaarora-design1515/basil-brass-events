@@ -11,7 +11,8 @@ export type Diagnostics = { checks: Check[]; ok: boolean };
 
 const c = (name: string, status: CheckStatus, detail: string): Check => ({ name, status, detail });
 const scrub = (s: string) => s.replace(/postgres(ql)?:\/\/\S+/gi, "[connection string]").replace(/(re_|whsec_|AIza)[A-Za-z0-9_\-+/=]+/g, "[redacted]").slice(0, 200);
-const errText = (e: unknown) => scrub(e instanceof Error ? e.message : String(e));
+const errText = (e: unknown, secrets: (string | undefined)[] = []) =>
+  secrets.reduce<string>((t, x) => (x && x.length >= 4 ? t.split(x).join("[redacted]") : t), scrub(e instanceof Error ? e.message : String(e)));
 
 export async function checkDatabase(query: QueryFn | null): Promise<Check[]> {
   if (!query) return [c("database", "skipped", "DATABASE_URL is not set")];
@@ -73,9 +74,22 @@ async function resendGet(path: string, key: string, f: typeof fetch): Promise<{ 
   return { status: r.status, json };
 }
 
+/** Logs in to Gmail SMTP and logs out again (no message is sent). `verify` is injected so tests never touch the network. */
+export async function checkGmail(cfg: AppConfig, verify: () => Promise<unknown>): Promise<Check[]> {
+  if (cfg.emailProvider !== "gmail") return [];
+  if (!cfg.gmailUser || !cfg.gmailAppPassword) return [c("gmail smtp", "fail", "EMAIL_PROVIDER=gmail but GMAIL_USER / GMAIL_APP_PASSWORD is not set")];
+  try {
+    await verify();
+    return [c("gmail smtp", "pass", `logged in to smtp.gmail.com as ${cfg.gmailUser} (no email sent); sending uses Gmail, not Resend`)];
+  } catch (e) {
+    return [c("gmail smtp", "fail", `login failed: ${errText(e, [cfg.gmailAppPassword])}. Check GMAIL_USER and that GMAIL_APP_PASSWORD is a 16-character app password (2-Step Verification must be on).`)];
+  }
+}
+
 export async function checkResend(cfg: AppConfig, origin: string | null, f: typeof fetch = fetch): Promise<Check[]> {
   if (!cfg.resendApiKey) return [c("resend", "skipped", "RESEND_API_KEY is not set")];
   const out: Check[] = [];
+  const gmail = cfg.emailProvider === "gmail";
   const from = cfg.emailFrom ?? "";
   const fromDomain = (from.match(/@([^>\s]+)/)?.[1] ?? "").toLowerCase();
   try {
@@ -88,7 +102,8 @@ export async function checkResend(cfg: AppConfig, origin: string | null, f: type
       out.push(c("resend api key", "pass", "key accepted by the Resend API"));
       const list = ((d.json.data as Json[]) ?? []).map((x) => ({ name: String(x.name).toLowerCase(), status: String(x.status) }));
       const mine = list.find((x) => x.name === fromDomain || fromDomain.endsWith(`.${x.name}`));
-      if (fromDomain === "resend.dev") out.push(c("sender domain", "warn", "EMAIL_FROM uses resend.dev: Resend only delivers to your own account address, so real guests will not receive invitations"));
+      if (gmail) out.push(c("sender domain", "pass", "not needed: emails are sent through Gmail SMTP; Resend is used only to receive replies"));
+      else if (fromDomain === "resend.dev") out.push(c("sender domain", "warn", "EMAIL_FROM uses resend.dev: Resend only delivers to your own account address, so real guests will not receive invitations"));
       else if (!fromDomain) out.push(c("sender domain", "fail", "EMAIL_FROM has no address"));
       else if (!mine) out.push(c("sender domain", "fail", `${fromDomain} is not a domain in this Resend account`));
       else out.push(c("sender domain", mine.status === "verified" ? "pass" : "fail", `${mine.name} is ${mine.status}`));
@@ -121,8 +136,12 @@ export async function checkResend(cfg: AppConfig, origin: string | null, f: type
   return out;
 }
 
-export async function runDiagnostics(a: { cfg: AppConfig; query: QueryFn | null; origin: string | null; fetchImpl?: typeof fetch }): Promise<Diagnostics> {
+export async function runDiagnostics(a: { cfg: AppConfig; query: QueryFn | null; origin: string | null; fetchImpl?: typeof fetch; gmailVerify?: () => Promise<unknown> }): Promise<Diagnostics> {
   const f = a.fetchImpl ?? fetch;
-  const checks = [...(await checkDatabase(a.query)), ...(await checkGemini(a.cfg, f)), ...(await checkResend(a.cfg, a.origin, f))];
+  const checks = [
+    ...(await checkDatabase(a.query)), ...(await checkGemini(a.cfg, f)),
+    ...(a.gmailVerify ? await checkGmail(a.cfg, a.gmailVerify) : []),
+    ...(await checkResend(a.cfg, a.origin, f)),
+  ];
   return { checks, ok: checks.every((x) => x.status === "pass") };
 }

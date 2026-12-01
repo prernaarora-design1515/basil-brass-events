@@ -73,3 +73,57 @@ export class ResendSender implements EmailSender {
     }
   }
 }
+
+// ------------------------------------------------------------- Gmail SMTP ---
+/** The one method of a nodemailer transport that we use (tests inject a fake). */
+export interface MailTransport {
+  sendMail(m: {
+    from: string; to: string; subject: string; text: string; html?: string; replyTo?: string;
+    headers?: Record<string, string>; messageId?: string;
+  }): Promise<{ messageId?: string }>;
+}
+
+/** Optional sender: Gmail over SMTP with an app password. Used only when EMAIL_PROVIDER=gmail. */
+export class GmailSender implements EmailSender {
+  constructor(private opts: { user: string; transport: MailTransport; displayName?: string; secrets?: string[] }) {}
+
+  /** Gmail always rewrites the From address to the authenticated account, so we send as that account. */
+  get from() {
+    const name = (this.opts.displayName ?? "Basil & Brass Events").replace(/["<>\r\n]/g, "");
+    return `"${name}" <${this.opts.user}>`;
+  }
+
+  async send(email: OutboundEmail): Promise<SendResult> {
+    try {
+      const info = await this.opts.transport.sendMail({
+        from: this.from,
+        to: email.to,
+        subject: email.subject,
+        text: email.text,
+        html: email.html,
+        replyTo: email.replyTo,
+        headers: email.headers,
+        // deterministic id: the same logical email always carries the same Message-ID, which makes duplicates traceable
+        messageId: `<${email.idempotencyKey.replace(/[^A-Za-z0-9._-]/g, ".")}@basil-brass.invalid>`,
+      });
+      return { ok: true, id: info.messageId ?? "gmail-smtp" };
+    } catch (e) {
+      const r = mapSmtpError(e);
+      if (r.ok) return r;
+      return { ...r, error: (this.opts.secrets ?? []).reduce((t, x) => (x.length >= 4 ? t.split(x).join("[redacted]") : t), r.error) };
+    }
+  }
+}
+
+/** Translate an SMTP/nodemailer error into our four outcomes. Never includes credentials. */
+export function mapSmtpError(e: unknown): SendResult {
+  const err = e as { code?: string; responseCode?: number; response?: string; message?: string };
+  const text = `${err?.response ?? err?.message ?? String(e)}`.replace(/\s+/g, " ").slice(0, 200);
+  const rc = err?.responseCode;
+  if (err?.code === "EAUTH" || rc === 535 || rc === 534) return { ok: false, kind: "fatal", error: `Gmail rejected the login: ${text} (check GMAIL_USER and GMAIL_APP_PASSWORD)` };
+  if (rc === 550 && /5\.4\.5|daily user sending|quota/i.test(text)) return { ok: false, kind: "rate_limited", error: `Gmail daily sending limit reached: ${text}`, retryAfterSec: 3600 };
+  if (rc === 421 || rc === 450 || rc === 451 || rc === 452 || (rc !== undefined && rc >= 400 && rc < 500)) return { ok: false, kind: "retry_later", error: `Gmail temporary failure ${rc}: ${text}` };
+  if (rc !== undefined && rc >= 500) return { ok: false, kind: "rejected", error: `Gmail refused the message (${rc}): ${text}` };
+  if (err?.code === "EENVELOPE") return { ok: false, kind: "rejected", error: `Invalid recipient: ${text}` };
+  return { ok: false, kind: "retry_later", error: `Gmail network error${err?.code ? ` (${err.code})` : ""}: ${text}` };
+}

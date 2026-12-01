@@ -9,6 +9,10 @@ export type AppConfig = {
   databaseUrl?: string; // Neon Postgres connection string
   geminiApiKey?: string;
   geminiModel: string;
+  /** Which service SENDS email. Default "resend". "gmail" is an optional fallback for when no domain can be verified in Resend. */
+  emailProvider: "resend" | "gmail";
+  gmailUser?: string;
+  gmailAppPassword?: string;
   adminToken?: string;
   cronSecret?: string;
 };
@@ -27,6 +31,10 @@ export function getConfig(env: Env = process.env): AppConfig {
     databaseUrl: clean(env.DATABASE_URL),
     geminiApiKey: clean(env.GEMINI_API_KEY),
     geminiModel: clean(env.GEMINI_MODEL) ?? DEFAULT_GEMINI_MODEL,
+    emailProvider: clean(env.EMAIL_PROVIDER)?.toLowerCase() === "gmail" ? "gmail" : "resend",
+    gmailUser: clean(env.GMAIL_USER)?.toLowerCase(),
+    // Google shows app passwords in groups of four letters; spaces are not part of the password.
+    gmailAppPassword: clean(env.GMAIL_APP_PASSWORD)?.replace(/\s+/g, ""),
     adminToken: clean(env.ADMIN_TOKEN),
     cronSecret: clean(env.CRON_SECRET),
   };
@@ -51,7 +59,12 @@ export function integrationStatus(c: AppConfig): IntegrationStatus {
   const mk = (missing: string[]) => ({ ready: missing.length === 0, missing });
   return {
     database: mk(need([["DATABASE_URL", c.databaseUrl]])),
-    emailSending: mk(need([["RESEND_API_KEY", c.resendApiKey], ["EMAIL_FROM", c.emailFrom], ["RESEND_INBOUND_DOMAIN", c.inboundDomain && isBareDomain(c.inboundDomain) ? c.inboundDomain : undefined]])),
+    emailSending: mk(need([
+      ...(c.emailProvider === "gmail"
+        ? ([["GMAIL_USER", c.gmailUser && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.gmailUser) ? c.gmailUser : undefined], ["GMAIL_APP_PASSWORD", c.gmailAppPassword]] as [string, unknown][])
+        : ([["RESEND_API_KEY", c.resendApiKey], ["EMAIL_FROM", c.emailFrom]] as [string, unknown][])),
+      ["RESEND_INBOUND_DOMAIN", c.inboundDomain && isBareDomain(c.inboundDomain) ? c.inboundDomain : undefined],
+    ])),
     emailReceiving: mk(need([["RESEND_API_KEY", c.resendApiKey], ["RESEND_WEBHOOK_SECRET", c.resendWebhookSecret]])),
     ai: mk(need([["GEMINI_API_KEY", c.geminiApiKey]])),
     adminAuth: mk(need([["ADMIN_TOKEN", c.adminToken]])),
