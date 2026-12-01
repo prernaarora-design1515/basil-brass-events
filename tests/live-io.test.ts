@@ -4,7 +4,7 @@ import { ResendSender } from "../src/lib/live/email";
 import { GeminiClient, toGeminiSchema, RSVP_SCHEMA } from "../src/lib/live/ai";
 import { ResendInboundFetcher, authFailure, bareEmail, parseResendEvent, verifySvixSignature } from "../src/lib/live/webhook";
 import { extractReplyText, stripQuoted, htmlToText } from "../src/lib/live/replyText";
-import { checkAdmin, checkCron } from "../src/lib/live/auth";
+import { checkAccess, checkAdmin, checkCron } from "../src/lib/live/auth";
 import { eventKeyFromAddress, getConfig, integrationStatus, replyAddressFor } from "../src/lib/live/config";
 
 const res = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -219,6 +219,12 @@ describe("config & auth", () => {
     expect(eventKeyFromAddress("someone@x.com")).toBeNull();
   });
   const req = (h?: string) => new Request("http://x", { headers: h ? { authorization: h } : {} });
+  it("event API is open by default and locked behind ADMIN_TOKEN when REQUIRE_ADMIN_TOKEN=true", () => {
+    expect(checkAccess(req(), getConfig({}))).toBeNull();
+    const locked = getConfig({ ADMIN_TOKEN: "right", REQUIRE_ADMIN_TOKEN: "true" });
+    expect(checkAccess(req(), locked)?.status).toBe(401);
+    expect(checkAccess(req("Bearer right"), locked)).toBeNull();
+  });
   it("admin API is closed when ADMIN_TOKEN is unset, and checks the token otherwise", () => {
     expect(checkAdmin(req("Bearer x"), getConfig({}))?.status).toBe(503);
     const c = getConfig({ ADMIN_TOKEN: "right" });

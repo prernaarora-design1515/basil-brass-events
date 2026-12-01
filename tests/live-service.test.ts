@@ -9,10 +9,17 @@ import type { InboundEmail } from "../src/lib/live/webhook";
 import { ENV, EVENT, MIN, SECRET_RAW, T0, closeOnly, guest, guests, inbound, started, state, world } from "./helpers";
 
 describe("createEvent / deleteEvent", () => {
-  it("creates, lower-cases the key, never overwrites", async () => {
+  it("creates and lower-cases the key; re-uploading an unstarted event replaces it, a running one is never overwritten", async () => {
     const w = world();
     expect(await createEvent(w.deps, { event: EVENT, guests: w.gs })).toBe("ev-01");
+    expect(await createEvent(w.deps, { event: EVENT, guests: w.gs })).toBe("ev-01"); // unstarted: replaced
+    await startEvent(w.deps, "ev-01");
     await expect(createEvent(w.deps, { event: EVENT, guests: w.gs })).rejects.toMatchObject({ status: 409, code: "event_exists" });
+  });
+  it("limits live events to 40 guests", async () => {
+    const w = world();
+    const many = guests(...Array.from({ length: 41 }, (_, i) => [`G${i + 1}`] as [string]));
+    await expect(createEvent(w.deps, { event: EVENT, guests: many })).rejects.toMatchObject({ status: 422, code: "too_many_guests" });
   });
   it("rejects an event id that is unsafe for a reply address, and invalid data", async () => {
     const w = world();
