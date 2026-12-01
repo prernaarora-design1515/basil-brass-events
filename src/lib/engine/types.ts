@@ -33,6 +33,10 @@ export type Resolution =
 
 export type EmailKind = "INITIAL" | "REMINDER" | "CLARIFICATION" | "WAITLIST_NOTICE" | "CONFIRMATION";
 
+/** Emails that go to the host (never to a guest, never to the caterer). Only possible once allocation is final. */
+export type HostEmailKind = "FINAL_REPORT" | "ESCALATION";
+export type HostAction = { kind: HostEmailKind; /** set for ESCALATION: the VIP concerned */ guest_id?: string };
+
 export type GuestRecord = {
   guest_id: string;
   name: string;
@@ -81,6 +85,7 @@ export type LogType =
   | "PROMOTED"
   | "BUMPED"
   | "WINDOW_CLOSED"
+  | "FINALIZED"
   | "ESCALATION"
   | "SEND_FAILED"
   | "NOTE";
@@ -92,8 +97,9 @@ export type Escalation = {
   name: string;
   reason: "VIP_NO_REPLY" | "VIP_UNCLEAR";
   at: number;
-  /** For the later email milestone to flip once the host has been told. */
+  /** True once the ESCALATION email to the host has actually been sent. */
   notified: boolean;
+  notifiedAt?: number | null;
 };
 
 export type EngineConfig = {
@@ -113,6 +119,14 @@ export type EngineState = {
   closesAt: number | null;
   closed: boolean;
   closedAt: number | null;
+  /**
+   * Set at the moment the window closes, in the same step that settles every guest's status and seats.
+   * Confirmations, waitlist notices and the host report are only possible once this is set, so nobody is
+   * ever told their seat status before the allocation is final. Older stored states may lack it (see isFinal).
+   */
+  finalizedAt?: number | null;
+  /** When the single "Final headcount" email was sent to the host. */
+  hostReportSentAt?: number | null;
   seq: number;
   /** "<guest_id>:<kind>" -> failed send attempts. After MAX_SEND_FAILURES the engine stops offering that action. */
   sendFailures: Record<string, number>;
@@ -138,6 +152,27 @@ export type ReplyOutcome = {
 };
 
 export type DueAction = { guest_id: string; kind: EmailKind };
+
+/** Everything the host's "Final headcount" email is made of. Pure data; formatting lives in live/templates.ts. */
+export type FinalReport = {
+  /** One per guest, in the order of the Excel sheet. `unclear` marks a "not attending" that was never a real "no". */
+  lines: { guest_id: string; status: RsvpStatus; seats: number; unclear: boolean }[];
+  /** Seats held by ATTENDING parties: guests plus their plus-ones. */
+  totalHeadcount: number;
+  capacity: number;
+  seatsRemaining: number;
+  /** Dietary requirement -> number of seated people. Only people who will actually be fed. */
+  dietary: Record<string, number>;
+  escalations: Escalation[];
+  waitlisted: { guest_id: string; name: string; vip: boolean; partySize: number }[];
+  unclear: { guest_id: string; name: string; vip: boolean }[];
+  noReply: { guest_id: string; name: string; vip: boolean }[];
+  optedOut: { guest_id: string; name: string }[];
+  /** Seated guests who never said whether they bring anyone (counted as 0 plus-ones). */
+  plusOnesUnspecified: string[];
+  /** Guests whose invitation could not be delivered (bounced or failed repeatedly). */
+  undeliverable: { guest_id: string; name: string }[];
+};
 
 export type EngineSummary = {
   capacity: number;

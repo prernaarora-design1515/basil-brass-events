@@ -1,8 +1,8 @@
 import type { EventDetails, Guest } from "../types";
 import { normalizeRsvp } from "./interpret";
 import type {
-  DueAction, EmailKind, EngineState, EngineSummary, GuestRecord, GuestRef, LogEntry, LogType,
-  ReplyOutcome, RsvpInput, RsvpStatus,
+  DueAction, EmailKind, EngineState, EngineSummary, FinalReport, GuestRecord, GuestRef, HostAction, HostEmailKind,
+  LogEntry, LogType, ReplyOutcome, RsvpInput, RsvpStatus,
 } from "./types";
 
 /*
@@ -53,7 +53,8 @@ export function createEngine(input: { event: EventDetails; guests: Pick<Guest, "
       initialSentAt: null, remindersSent: 0, lastReminderAt: null, clarificationSentAt: null,
       waitlistNoticeSentAt: null, confirmationSentAt: null, replies: [],
     })),
-    startedAt: null, closesAt: null, closed: false, closedAt: null, seq: 0, sendFailures: {}, escalations: [], log: [],
+    startedAt: null, closesAt: null, closed: false, closedAt: null, finalizedAt: null, hostReportSentAt: null,
+    seq: 0, sendFailures: {}, escalations: [], log: [],
   };
 }
 
@@ -83,7 +84,9 @@ function recompute(s: EngineState, at: number): void {
 
   const yes = s.guests
     .filter((g) => g.decision === "YES")
-    .sort((a, b) => Number(b.vip) - Number(a.vip) || (a.replySeq ?? 0) - (b.replySeq ?? 0));
+    // VIPs first, then the order the YES ARRIVED (repliedAt), then the order it was processed (replySeq) as tie-break.
+    // Arrival time matters: with AI latency or a retry queue, processing order is not reply order.
+    .sort((a, b) => Number(b.vip) - Number(a.vip) || (a.repliedAt ?? 0) - (b.repliedAt ?? 0) || (a.replySeq ?? 0) - (b.replySeq ?? 0));
   let remaining = s.config.venue_capacity;
   const seated = new Set<string>();
   for (const g of yes) {
@@ -120,6 +123,9 @@ export function startCampaign(state: EngineState, at: number): EngineState {
   note(s, at, "CAMPAIGN_STARTED", `RSVP window runs until ${new Date(s.closesAt).toISOString()}.`);
   return s;
 }
+
+/** True once the window has closed AND every status/seat has been settled in that same step. */
+export const isFinal = (s: EngineState): boolean => s.closed && (s.finalizedAt ?? s.closedAt) != null;
 
 export const windowOpen = (s: EngineState, at: number) =>
   s.startedAt !== null && !s.closed && s.closesAt !== null && at < s.closesAt;
@@ -159,12 +165,12 @@ export function canContact(s: EngineState, guest_id: string, kind: EmailKind, at
       return { allowed: true, reason: "ok" };
     case "WAITLIST_NOTICE":
       // Seats are only final once the window has closed: never tell a guest their seat status before that.
-      if (!s.closed) return { allowed: false, reason: "seat status is not final until the RSVP window closes" };
+      if (!isFinal(s)) return { allowed: false, reason: "seat status is not final until the RSVP window closes" };
       if (g.status !== "WAITLISTED") return { allowed: false, reason: "guest is not on the waitlist" };
       if (g.waitlistNoticeSentAt !== null) return { allowed: false, reason: "waitlist notice already sent" };
       return { allowed: true, reason: "ok" };
     case "CONFIRMATION":
-      if (!s.closed) return { allowed: false, reason: "seat confirmations are only sent after final allocation (window closed)" };
+      if (!isFinal(s)) return { allowed: false, reason: "seat confirmations are only sent after final allocation (window closed)" };
       if (g.status !== "ATTENDING") return { allowed: false, reason: "guest is not attending" };
       if (g.confirmationSentAt !== null) return { allowed: false, reason: "confirmation already sent" };
       return { allowed: true, reason: "ok" };
@@ -229,6 +235,73 @@ export function markUndeliverable(state: EngineState, guest_id: string, at: numb
     s.sendFailures[`${guest_id}:${k}`] = MAX_SEND_FAILURES;
   note(s, at, "SEND_FAILED", `${g.name}'s address is undeliverable (${reason}); no further emails will be attempted.`, guest_id);
   return s;
+}
+
+// ----------------------------------------------------------- host emails ---
+const hostFailKey = (kind: HostEmailKind, guest_id?: string) => `HOST:${kind}${guest_id ? `:${guest_id}` : ""}`;
+
+/**
+ * Gatekeeper for emails to the HOST, the counterpart of canContact(). Nothing goes to the host about the outcome
+ * until the allocation is final, and each email is sent once: one ESCALATION per unnotified VIP, one FINAL_REPORT.
+ */
+export function canSendHost(s: EngineState, kind: HostEmailKind, guest_id?: string): ContactDecision {
+  if (!isFinal(s)) return { allowed: false, reason: "allocation is not final until the RSVP window closes" };
+  if ((s.sendFailures?.[hostFailKey(kind, guest_id)] ?? 0) >= MAX_SEND_FAILURES)
+    return { allowed: false, reason: `sending failed ${MAX_SEND_FAILURES} times; needs attention` };
+  if (kind === "FINAL_REPORT") {
+    if (s.hostReportSentAt != null) return { allowed: false, reason: "final headcount already sent" };
+    return { allowed: true, reason: "ok" };
+  }
+  const e = s.escalations.find((x) => x.guest_id === guest_id);
+  if (!e) return { allowed: false, reason: "no such escalation" };
+  if (e.notified) return { allowed: false, reason: "host already told about this VIP" };
+  return { allowed: true, reason: "ok" };
+}
+
+/** Host emails that are due. Escalations come first: for a VIP the host "should hear about it straight away". */
+export function getDueHostActions(s: EngineState): HostAction[] {
+  if (!isFinal(s)) return [];
+  const out: HostAction[] = [];
+  for (const e of s.escalations) if (canSendHost(s, "ESCALATION", e.guest_id).allowed) out.push({ kind: "ESCALATION", guest_id: e.guest_id });
+  if (canSendHost(s, "FINAL_REPORT").allowed) out.push({ kind: "FINAL_REPORT" });
+  return out;
+}
+
+export function markHostEmailSent(
+  state: EngineState, kind: HostEmailKind, guest_id: string | undefined, at: number, detail?: string,
+): { state: EngineState; ok: boolean; reason: string } {
+  const decision = canSendHost(state, kind, guest_id);
+  const s = clone(state);
+  if (!decision.allowed) {
+    note(s, at, "CONTACT_BLOCKED", `Host ${kind}${guest_id ? ` [${guest_id}]` : ""} blocked: ${decision.reason}.`, guest_id);
+    return { state: s, ok: false, reason: decision.reason };
+  }
+  if (kind === "FINAL_REPORT") s.hostReportSentAt = at;
+  else {
+    const e = s.escalations.find((x) => x.guest_id === guest_id)!;
+    e.notified = true;
+    e.notifiedAt = at;
+  }
+  note(s, at, "EMAIL_RECORDED", `Host ${kind}${guest_id ? ` [${guest_id}]` : ""} recorded${detail ? ` (${detail})` : ""}.`, guest_id);
+  return { state: s, ok: true, reason: "ok" };
+}
+
+export function recordHostSendFailure(state: EngineState, kind: HostEmailKind, guest_id: string | undefined, at: number, reason: string): EngineState {
+  const s = clone(state);
+  s.sendFailures = s.sendFailures ?? {};
+  const key = hostFailKey(kind, guest_id);
+  s.sendFailures[key] = (s.sendFailures[key] ?? 0) + 1;
+  note(s, at, "SEND_FAILED", `Host ${kind}${guest_id ? ` [${guest_id}]` : ""} failed (attempt ${s.sendFailures[key]}/${MAX_SEND_FAILURES}): ${reason}`, guest_id);
+  return s;
+}
+
+/**
+ * The only addresses this system may ever email for an event: the host and the guests listed in the Excel sheet.
+ * There is deliberately no way to add anyone else (in particular, never the caterer).
+ */
+export function isAllowedRecipient(s: EngineState, address: string): boolean {
+  const a = address.trim().toLowerCase();
+  return a === s.config.host_email.trim().toLowerCase() || s.guests.some((g) => g.email.trim().toLowerCase() === a);
 }
 
 const PROCESSED_CAP = 500;
@@ -376,7 +449,9 @@ export function closeWindow(
     }
   }
   recompute(s, at);
+  s.finalizedAt = at; // allocation frozen in the same step: from here on only opt-outs are honoured, nothing changes seats
   note(s, at, "WINDOW_CLOSED", "RSVP window closed.");
+  note(s, at, "FINALIZED", `Final allocation frozen: ${s.guests.reduce((n, g) => n + g.seats, 0)} of ${s.config.venue_capacity} seats.`);
   // A VIP with no VALID response at the deadline (silent, or still unclear) is not counted and the host must be told.
   for (const g of s.guests) {
     if (!g.vip || g.optedOut) continue;
@@ -425,14 +500,25 @@ export function summarize(s: EngineState): EngineSummary {
   };
 }
 
-/** Data for the host's final report (formatting into an email is a later milestone). */
-export function finalReport(s: EngineState) {
+/** Data for the host's final report. The email itself is formatted in live/templates.ts. */
+export function finalReport(s: EngineState): FinalReport {
   const sum = summarize(s);
+  const who = (g: GuestRecord) => ({ guest_id: g.guest_id, name: g.name, vip: g.vip });
   return {
     lines: s.guests.map((g) => ({ guest_id: g.guest_id, status: g.status, seats: g.seats, unclear: g.unclear })),
     totalHeadcount: sum.seatsUsed,
+    capacity: sum.capacity,
+    seatsRemaining: sum.seatsRemaining,
     dietary: sum.dietary,
     escalations: s.escalations,
+    waitlisted: s.guests.filter((g) => g.status === "WAITLISTED").map((g) => ({ ...who(g), partySize: 1 + g.plusOnes })),
+    unclear: s.guests.filter((g) => g.unclear).map(who),
+    noReply: s.guests.filter((g) => g.status === "NO_REPLY").map(who),
+    optedOut: s.guests.filter((g) => g.optedOut).map((g) => ({ guest_id: g.guest_id, name: g.name })),
+    plusOnesUnspecified: s.guests.filter((g) => g.status === "ATTENDING" && !g.plusOnesSpecified).map((g) => g.guest_id),
+    undeliverable: s.guests
+      .filter((g) => g.initialSentAt === null || (s.sendFailures?.[`${g.guest_id}:INITIAL`] ?? 0) >= MAX_SEND_FAILURES)
+      .map((g) => ({ guest_id: g.guest_id, name: g.name })),
   };
 }
 
