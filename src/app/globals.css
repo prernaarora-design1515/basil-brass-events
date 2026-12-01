@@ -6,47 +6,52 @@
  * semantic (green ok, amber warning, red error). `.dark` swaps the same variables, so every component follows.
  */
 @theme {
-  --color-stone-50: #f8f4ee;
-  --color-stone-100: #f1ece3;
-  --color-stone-200: #e3ddd1;
-  --color-stone-300: #cfc8ba;
-  --color-stone-900: #1f1d1b;
+  /* surfaces */
+  --color-white: #fbfbfc;          /* card */
+  --color-stone-50: #e7e7ea;       /* page canvas */
+  --color-stone-100: #f0f0f2;
+  --color-stone-200: #e2e2e6;
+  --color-stone-300: #cdcdd3;
+  --color-stone-900: #17171a;      /* ink */
 
   /* emerald is the "ink" colour for primary actions */
-  --color-emerald-900: #1f1d1b;
-  --color-emerald-800: #3b3835;
-  --color-emerald-950: #141311;
+  --color-emerald-900: #17171a;
+  --color-emerald-800: #34343a;
+  --color-emerald-950: #0e0e10;
 
-  --color-amber-400: #f6ea3b;
+  --color-amber-400: #d6f31f;      /* lime accent */
 
-  --radius-lg: 0.375rem;
-  --radius-xl: 0.625rem;
+  /* shape + depth: soft, large radii and diffuse shadows */
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.75rem;
+  --shadow-sm: 0 14px 34px -16px rgb(20 20 32 / 0.22), 0 1px 2px rgb(20 20 32 / 0.05);
 }
 
 :root { color-scheme: light; }
 
 .dark {
   color-scheme: dark;
-  --color-white: #1f1d1b;          /* card surface (and text on light buttons) */
-  --color-stone-50: #151412;       /* page */
-  --color-stone-100: #2a2724;
-  --color-stone-200: #38342f;
-  --color-stone-300: #4a453e;
-  --color-stone-400: #8b857a;
-  --color-stone-500: #a39d92;
-  --color-stone-600: #bdb7ac;
-  --color-stone-700: #d3cdc2;
-  --color-stone-800: #e6e1d7;
-  --color-stone-900: #f3efe7;
+  --color-white: #1c1c20;          /* card surface (and text on light buttons) */
+  --color-stone-50: #101012;       /* page */
+  --color-stone-100: #26262b;
+  --color-stone-200: #32323a;
+  --color-stone-300: #45454e;
+  --color-stone-400: #8a8a94;
+  --color-stone-500: #a2a2ac;
+  --color-stone-600: #bcbcc5;
+  --color-stone-700: #d2d2d9;
+  --color-stone-800: #e6e6eb;
+  --color-stone-900: #f2f2f5;
 
   --color-emerald-50: #15261c;
   --color-emerald-100: #1c3326;
   --color-emerald-200: #2c5a40;
   --color-emerald-600: #4aa56f;
   --color-emerald-700: #6cc58f;
-  --color-emerald-800: #d9d3c8;
-  --color-emerald-900: #f3efe7;
-  --color-emerald-950: #f3efe7;
+  --color-emerald-800: #d9d9df;
+  --color-emerald-900: #f2f2f5;
+  --color-emerald-950: #f2f2f5;
 
   --color-red-50: #2b1614;
   --color-red-100: #3a1c19;
@@ -71,3 +76,18 @@
 
 h1, h2 { letter-spacing: -0.015em; }
 :focus-visible { outline: 2px solid #f6ea3b; outline-offset: 2px; }
+
+/* Reusable pieces (tokens above do the theming; these are the few things utilities can't express). */
+.demo-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: #17171a;
+  background:
+    radial-gradient(55% 55% at 68% 58%, #ff4d8d 0%, #ff7aa3 38%, rgb(255 190 205 / 0.55) 68%, transparent 100%),
+    radial-gradient(40% 40% at 90% 90%, rgb(255 154 60 / 0.55), transparent 100%),
+    var(--color-white);
+}
+.demo-card::before, .demo-card::after { content: ""; position: absolute; border-radius: 9999px; z-index: -1; }
+.demo-card::before { width: 6.5rem; height: 6.5rem; left: 72%; top: 58%; transform: translate(-50%, -50%); border: 1px solid rgb(255 255 255 / 0.7); }
+.demo-card::after { width: 1rem; height: 1rem; left: 72%; top: 58%; transform: translate(-50%, -50%); background: #d6f31f; box-shadow: 0 0 0 0.45rem rgb(255 255 255 / 0.55); }

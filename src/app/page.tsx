@@ -8,21 +8,21 @@ import LiveEvents from "@/components/LiveEvents";
 
 function Stat({ label, value, tone = "default" }: { label: string; value: React.ReactNode; tone?: "default" | "gold" }) {
   return (
-    <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+    <div className="rounded-xl bg-white p-5 shadow-sm">
       <div className="text-xs font-medium uppercase tracking-wide text-stone-500">{label}</div>
-      <div className={`mt-1 text-2xl font-semibold ${tone === "gold" ? "text-amber-700" : "text-emerald-900"}`}>{value}</div>
+      <div className={`mt-2 text-3xl font-light tabular-nums ${tone === "gold" ? "text-amber-700" : "text-emerald-900"}`}>{value}</div>
     </div>
   );
 }
 
 function Card({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-      <header className="flex items-center justify-between border-b border-stone-100 px-5 py-3">
+    <section className="rounded-xl bg-white shadow-sm">
+      <header className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
         <h2 className="text-sm font-semibold text-stone-800">{title}</h2>
         {right}
       </header>
-      <div className="p-5">{children}</div>
+      <div className="p-6">{children}</div>
     </section>
   );
 }
@@ -132,13 +132,24 @@ export default function Home() {
     }
   }
 
+  async function loadDemo() {
+    try {
+      const r = await fetch("/samples/BasilBrass_Demo_Capacity.xlsx");
+      if (!r.ok) throw new Error(String(r.status));
+      const blob = await r.blob();
+      await upload(new File([blob], "BasilBrass_Demo_Capacity.xlsx", { type: blob.type }));
+    } catch {
+      setResult({ valid: false, fileName: "BasilBrass_Demo_Capacity.xlsx", event: null, guests: [], issues: [{ severity: "error", message: "Could not load the demo file. Check your connection and try again." }] });
+    }
+  }
+
   const vips = result?.guests.filter((g) => g.vip) ?? [];
   const e = result?.event;
 
   return (
     <div className="min-h-screen">
       <div className="mx-auto max-w-6xl px-6 pt-6">
-        <header className="flex items-center justify-between rounded-xl border border-stone-200 bg-white px-5 py-3 shadow-sm">
+        <header className="flex items-center justify-between rounded-xl bg-white px-6 py-3 shadow-sm">
           <div className="flex items-baseline gap-3">
             <h1 className="text-lg font-extrabold uppercase tracking-tight text-stone-900">
               Basil <span className="rounded-sm bg-amber-400 px-1.5 text-[#1f1d1b]">&amp;</span> Brass
@@ -153,31 +164,51 @@ export default function Home() {
       </div>
 
       <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
-        <Card
-          title="1. Upload event file"
-          right={<a className="text-xs font-medium text-emerald-800 underline" href="/samples/BasilBrass_Input_Template.xlsx" download>Download template</a>}
-        >
-          <div
-            onDragOver={(ev) => { ev.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(ev) => { ev.preventDefault(); setDragging(false); const f = ev.dataTransfer.files?.[0]; if (f) upload(f); }}
-            className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition ${dragging ? "border-emerald-600 bg-emerald-50" : "border-stone-300 bg-stone-50"}`}
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+          <Card
+            title="1. Upload event file"
+            right={<a className="text-xs font-medium text-emerald-800 underline" href="/samples/BasilBrass_Input_Template.xlsx" download>Download template</a>}
           >
-            <p className="text-sm text-stone-600">Drag &amp; drop the Excel file here, or</p>
+            <div
+              onDragOver={(ev) => { ev.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(ev) => { ev.preventDefault(); setDragging(false); const f = ev.dataTransfer.files?.[0]; if (f) upload(f); }}
+              className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition ${dragging ? "border-emerald-600 bg-emerald-50" : "border-stone-300 bg-stone-50"}`}
+            >
+              <p className="text-sm text-stone-600">Drag &amp; drop the Excel file here, or</p>
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                disabled={loading}
+                className="mt-3 rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {loading ? "Validating…" : "Choose .xlsx file"}
+              </button>
+              <input ref={inputRef} data-testid="file-input" type="file" accept=".xlsx" className="hidden"
+                onChange={(ev) => { const f = ev.target.files?.[0]; if (f) upload(f); }} />
+              <p className="mt-3 text-xs text-stone-500">Want a tight venue to test capacity and the waitlist? <a className="underline" href="/samples/BasilBrass_Demo_Capacity.xlsx" download>Download the demo file</a> (12 test guests, capacity 10).</p>
+              <p className="mt-1 text-xs text-stone-500">Needs a <b>Guests</b> sheet (guest_id, name, email, vip) and an <b>Event</b> sheet (one row).</p>
+            </div>
+          </Card>
+          </div>
+          <section className="demo-card flex min-h-[15rem] flex-col justify-between rounded-xl p-6 shadow-sm">
+            <div>
+              <h2 className="text-sm font-semibold">Demo</h2>
+              <p className="mt-1 max-w-[12rem] text-sm font-medium">12 guests, capacity 10. Opens the simulator; nothing is emailed.</p>
+            </div>
             <button
               type="button"
-              onClick={() => inputRef.current?.click()}
+              data-testid="load-demo"
+              onClick={loadDemo}
               disabled={loading}
-              className="mt-3 rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              className="self-start rounded-full bg-[#fbfbfc] px-5 py-2 text-sm font-medium text-[#17171a] shadow-sm hover:bg-white disabled:opacity-50"
             >
-              {loading ? "Validating…" : "Choose .xlsx file"}
+              {loading ? "Loading…" : "Load demo event"}
             </button>
-            <input ref={inputRef} data-testid="file-input" type="file" accept=".xlsx" className="hidden"
-              onChange={(ev) => { const f = ev.target.files?.[0]; if (f) upload(f); }} />
-            <p className="mt-3 text-xs text-stone-500">Want a tight venue to test capacity and the waitlist? <a className="underline" href="/samples/BasilBrass_Demo_Capacity.xlsx" download>Download the demo file</a> (12 test guests, capacity 10).</p>
-            <p className="mt-1 text-xs text-stone-500">Needs a <b>Guests</b> sheet (guest_id, name, email, vip) and an <b>Event</b> sheet (one row).</p>
-          </div>
-        </Card>
+          </section>
+        </div>
+
 
         {result && (
           <>
