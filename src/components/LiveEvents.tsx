@@ -154,14 +154,17 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
   const toSend = s ? s.guests.filter((g) => g.initialSentAt === null).length : 0;
 
   return (
-    <section className="rounded-xl bg-white shadow-sm" data-testid="live-panel">
-      <header className="flex items-center justify-between border-b border-stone-100 px-5 py-3">
-        <h2 className="text-sm font-semibold text-stone-800">Live events (real emails)</h2>
-        <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">Sends real email once started</span>
+    <section className="panel" data-testid="live-panel">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5 pb-1">
+        <h2 className="flex items-center gap-2.5 text-[15px] font-semibold text-stone-900">
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-stone-100 text-[11px] font-semibold text-stone-600">3</span>
+          Live events · real emails
+        </h2>
+        <span className="chip bg-amber-400 text-[#141417]"><span className="dot" />Sends real email once started</span>
       </header>
-      <div className="space-y-5 p-5">
+      <div className="space-y-6 p-6 pt-4">
         <div className="flex flex-wrap items-center gap-3">
-          <button data-testid="connect" onClick={load} disabled={busy} className="rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-40">
+          <button data-testid="connect" onClick={load} disabled={busy} className="btn btn-primary">
             {busy ? "Working…" : "Refresh"}
           </button>
           <details className="text-xs text-stone-500">
@@ -170,9 +173,9 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
               <label className="text-xs font-medium text-stone-600">
                 Admin token (only for the owner diagnostics)
                 <input data-testid="admin-token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)}
-                  className="mt-1 block w-64 rounded-lg border border-stone-300 px-3 py-2 text-sm" placeholder="kept for this browser tab only" />
+                  className="field mt-1 block w-64" placeholder="kept for this browser tab only" />
               </label>
-              <button data-testid="run-checks" onClick={runChecks} disabled={busy || !token} className="rounded-lg border border-emerald-900 px-4 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-50 disabled:opacity-40">
+              <button data-testid="run-checks" onClick={runChecks} disabled={busy || !token} className="btn btn-secondary">
                 Run live checks (read-only)
               </button>
             </div>
@@ -180,15 +183,15 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
         </div>
 
         {msg && (
-          <div role="status" data-testid="live-msg" className={`break-words rounded-lg border px-4 py-3 text-sm ${msg.tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>{msg.text}</div>
+          <div role="status" data-testid="live-msg" className={`break-words rounded-2xl px-5 py-3 text-sm ${msg.tone === "ok" ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-900"}`}>{msg.text}</div>
         )}
 
         {diag && (
           <div data-testid="live-checks">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Live checks</div>
+            <div className="eyebrow mb-3">Live checks</div>
             <ul className="space-y-1">
               {diag.map((d) => (
-                <li key={d.name} className={`rounded-lg border px-3 py-2 text-sm ${d.status === "pass" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : d.status === "warn" ? "border-amber-200 bg-amber-50 text-amber-900" : "border-red-200 bg-red-50 text-red-900"}`}>
+                <li key={d.name} className={`rounded-xl px-4 py-2.5 text-sm ${d.status === "pass" ? "bg-emerald-50 text-emerald-900" : d.status === "warn" ? "bg-amber-50 text-amber-900" : "bg-red-50 text-red-900"}`}>
                   <span className="font-medium">{d.status === "pass" ? "✓" : d.status === "warn" ? "!" : "✗"} {d.name}</span>: {d.detail}
                 </li>
               ))}
@@ -198,11 +201,11 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
 
         {integrations && (
           <div data-testid="integration-status">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Integration status</div>
-            <ul className="grid gap-2 sm:grid-cols-2">
+            <div className="eyebrow mb-3">Integration status</div>
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {(Object.keys(LABELS) as (keyof Integrations)[]).map((k) => (
-                <li key={k} className={`rounded-lg border px-3 py-2 text-sm ${integrations[k].ready ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>
-                  <span className="font-medium">{integrations[k].ready ? "✓" : "✗"} {LABELS[k]}</span>
+                <li key={k} className={`rounded-xl px-4 py-2.5 text-sm ${integrations[k].ready ? "bg-stone-100 text-stone-800" : "bg-red-50 text-red-900"}`}>
+                  <span className="flex items-center gap-2 font-medium"><span className={`grid h-4 w-4 place-items-center rounded-full text-[9px] text-white ${integrations[k].ready ? "bg-emerald-600" : "bg-red-700"}`}>{integrations[k].ready ? "✓" : "!"}</span>{LABELS[k]}</span>
                   {!integrations[k].ready && <div className="mt-0.5 font-mono text-xs">missing: {integrations[k].missing.join(", ")}</div>}
                 </li>
               ))}
@@ -214,23 +217,23 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
         {events && (
           <div className="grid gap-5 lg:grid-cols-3">
             <div className="space-y-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">Events</div>
+              <div className="eyebrow">Events</div>
               {events.length === 0 && <p className="text-sm text-stone-500">No live events yet.</p>}
               <ul className="space-y-2">
                 {events.map((e) => (
                   <li key={e.event_key}>
-                    <button data-testid="event-item" onClick={() => open(e.event_key)} className={`w-full rounded-lg border px-3 py-2 text-left text-sm hover:bg-stone-50 ${detail?.event_key === e.event_key ? "border-emerald-700" : "border-stone-200"}`}>
-                      <div className="font-medium">{e.event_name} <span className="font-mono text-xs text-stone-400">{e.event_id}</span></div>
-                      <div className="text-xs text-stone-500">{e.guests} guests · {e.closed ? "closed" : e.started ? "running" : "not started"}</div>
+                    <button data-testid="event-item" onClick={() => open(e.event_key)} className={`w-full rounded-2xl px-4 py-3 text-left text-sm transition ${detail?.event_key === e.event_key ? "bg-stone-900 text-white" : "bg-stone-100 hover:bg-stone-200"}`}>
+                      <div className="font-medium">{e.event_name} <span className="font-mono text-xs opacity-60">{e.event_id}</span></div>
+                      <div className="text-xs opacity-70">{e.guests} guests · {e.closed ? "closed" : e.started ? "running" : "not started"}</div>
                     </button>
                   </li>
                 ))}
               </ul>
-              <div className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs text-stone-600">
+              <div className="rounded-2xl p-4 text-xs text-stone-600 ring-1 ring-stone-200">
                 {fileIsValid && pendingFile ? (
                   <>
                     <div>Create a live event from <b>{pendingFile.name}</b> (validated again on the server). Nothing is sent until you start the campaign.</div>
-                    <button data-testid="create-live" onClick={createFromUpload} disabled={busy} className="mt-2 rounded-lg border border-emerald-800 px-3 py-1.5 font-medium text-emerald-900 hover:bg-emerald-50 disabled:opacity-40">Create live event</button>
+                    <button data-testid="create-live" onClick={createFromUpload} disabled={busy} className="btn btn-sm btn-primary mt-3">Create live event</button>
                   </>
                 ) : (
                   <>Upload a <b>valid</b> Excel file above to create a live event.</>
@@ -242,24 +245,24 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
               {!s || !detail ? <p className="text-sm text-stone-500">Select an event to see its live state.</p> : (
                 <>
                   <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="live-summary">
-                    <span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-900">{detail.summary.seatsUsed}/{s.config.venue_capacity} seats used</span>
-                    <span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-900">{detail.summary.attending} attending</span>
-                    <span className="rounded-full bg-amber-50 px-2 py-1 text-amber-900">{detail.summary.waitlisted} waitlisted</span>
-                    {detail.summary.unclearCount > 0 && <span className="rounded-full bg-stone-100 px-2 py-1 text-stone-700">{detail.summary.unclearCount} unclear</span>}
+                    <span className="chip bg-emerald-50 text-emerald-900">{detail.summary.seatsUsed}/{s.config.venue_capacity} seats used</span>
+                    <span className="chip bg-emerald-50 text-emerald-900">{detail.summary.attending} attending</span>
+                    <span className="chip bg-amber-50 text-amber-900">{detail.summary.waitlisted} waitlisted</span>
+                    {detail.summary.unclearCount > 0 && <span className="chip bg-stone-100 text-stone-700">{detail.summary.unclearCount} unclear</span>}
                     <span className="text-stone-500">{s.closed ? "Window closed" : s.startedAt ? `Window closes ${fmt(s.closesAt)}` : "Not started"}</span>
                   </div>
 
                   {s.escalations.map((e) => {
                     const sent = detail.final?.escalations.find((x) => x.guest_id === e.guest_id)?.notified;
                     return (
-                      <div key={e.guest_id} data-testid="live-escalation" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+                      <div key={e.guest_id} data-testid="live-escalation" className="rounded-2xl bg-red-50 px-5 py-4 text-sm text-red-900 ring-1 ring-red-200">
                         <b>ESCALATION [{e.guest_id}]</b>: VIP {e.name} {e.reason === "VIP_UNCLEAR" ? "never gave a clear answer" : "did not reply"}. Not counted. {sent ? "The host has been emailed." : "The host email is queued and goes out on the next scheduler tick."}
                       </div>
                     );
                   })}
 
                   {detail.final && (
-                    <div data-testid="live-final" className="rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm">
+                    <div data-testid="live-final" className="inset px-5 py-4 text-sm">
                       <div className="mb-1 font-semibold text-stone-800">Final headcount: {detail.final.report.totalHeadcount} seats (allocation frozen)</div>
                       <div className="text-xs text-stone-600">
                         {detail.final.hostReportSent ? "Emailed to the host." : "Host email queued: it goes out on the next scheduler tick."}
@@ -271,41 +274,41 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
 
                   <div className="flex flex-wrap items-center gap-2">
                     {!s.startedAt && !confirmStart && (
-                      <button data-testid="start-live" onClick={() => setConfirmStart(true)} disabled={busy} className="rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-40">Start campaign…</button>
+                      <button data-testid="start-live" onClick={() => setConfirmStart(true)} disabled={busy} className="btn btn-primary">Start campaign…</button>
                     )}
                     {!s.startedAt && confirmStart && (
-                      <div data-testid="start-confirm" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                      <div data-testid="start-confirm" className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-300">
                         <span>This starts the RSVP window and sends <b>real invitation emails</b> to {toSend} guest{toSend === 1 ? "" : "s"}. Continue?</span>
-                        <button data-testid="start-confirm-yes" onClick={() => action("start")} disabled={busy} className="rounded bg-amber-700 px-3 py-1 text-xs font-medium text-white">Yes, send</button>
-                        <button onClick={() => setConfirmStart(false)} className="rounded border border-amber-400 px-3 py-1 text-xs">Cancel</button>
+                        <button data-testid="start-confirm-yes" onClick={() => action("start")} disabled={busy} className="btn btn-sm btn-warn">Yes, send</button>
+                        <button onClick={() => setConfirmStart(false)} className="btn btn-sm btn-secondary">Cancel</button>
                       </div>
                     )}
-                    {s.startedAt && !s.closed && <button data-testid="run-now" onClick={() => action("run")} disabled={busy} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium hover:bg-stone-50 disabled:opacity-40">Send due messages now ({detail.due.length})</button>}
-                    {s.startedAt && <button data-testid="tick-now" onClick={() => action("tick")} disabled={busy} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium hover:bg-stone-50 disabled:opacity-40">Run scheduler tick</button>}
-                    {detail.inbound.some((r) => r.status === "failed") && <button onClick={() => action("requeue")} disabled={busy} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium hover:bg-stone-50 disabled:opacity-40">Re-queue failed replies</button>}
-                    <button onClick={() => open(detail.event_key)} disabled={busy} className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium hover:bg-stone-50 disabled:opacity-40">Refresh</button>
+                    {s.startedAt && !s.closed && <button data-testid="run-now" onClick={() => action("run")} disabled={busy} className="btn btn-sm btn-secondary">Send due messages now ({detail.due.length})</button>}
+                    {s.startedAt && <button data-testid="tick-now" onClick={() => action("tick")} disabled={busy} className="btn btn-sm btn-secondary">Run scheduler tick</button>}
+                    {detail.inbound.some((r) => r.status === "failed") && <button onClick={() => action("requeue")} disabled={busy} className="btn btn-sm btn-secondary">Re-queue failed replies</button>}
+                    <button onClick={() => open(detail.event_key)} disabled={busy} className="btn btn-sm btn-secondary">Refresh</button>
                   </div>
 
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm" data-testid="live-roster">
+                    <table className="table-clean" data-testid="live-roster">
                       <thead>
-                        <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
-                          <th className="py-2 pr-3">ID</th><th className="py-2 pr-3">Guest</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Seats</th>
-                          <th className="py-2 pr-3">Plus-ones</th><th className="py-2 pr-3">Dietary</th><th className="py-2">Emails / flags</th>
+                        <tr>
+                          <th>ID</th><th>Guest</th><th>Status</th><th>Seats</th>
+                          <th>Plus-ones</th><th>Dietary</th><th>Emails / flags</th>
                         </tr>
                       </thead>
                       <tbody>
                         {s.guests.map((g) => {
                           const failed = Object.entries(s.sendFailures ?? {}).some(([k, n]) => k.startsWith(`${g.guest_id}:`) && n >= 3);
                           return (
-                            <tr key={g.guest_id} className="border-b border-stone-100">
-                              <td className="py-2 pr-3 font-mono text-xs">{g.guest_id}</td>
-                              <td className="py-2 pr-3">{g.name} {g.vip && <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">VIP</span>}</td>
-                              <td className="py-2 pr-3"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[g.status] ?? ""}`}>{g.status}</span></td>
-                              <td className="py-2 pr-3">{g.seats}</td>
-                              <td className="py-2 pr-3">{g.decision === "YES" ? (g.plusOnesSpecified ? g.plusOnes : <span className="text-amber-700" title="Not stated: counted as 0 and flagged">0 · not stated</span>) : "—"}</td>
-                              <td className="py-2 pr-3 text-xs">{g.dietary.join(", ") || "—"}</td>
-                              <td className="py-2 text-xs text-stone-600">
+                            <tr key={g.guest_id}>
+                              <td className="font-mono text-xs text-stone-500">{g.guest_id}</td>
+                              <td className="font-medium">{g.name} {g.vip && <span className="chip ml-1 bg-amber-400 px-2 py-0.5 text-[10px] text-[#141417]">VIP</span>}</td>
+                              <td><span className={`chip ${BADGE[g.status] ?? ""}`}>{g.status}</span></td>
+                              <td>{g.seats}</td>
+                              <td>{g.decision === "YES" ? (g.plusOnesSpecified ? g.plusOnes : <span className="text-amber-700" title="Not stated: counted as 0 and flagged">0 · not stated</span>) : "—"}</td>
+                              <td className="text-xs">{g.dietary.join(", ") || "—"}</td>
+                              <td className="text-xs text-stone-600">
                                 {g.initialSentAt ? `invited · ${g.remindersSent} reminder${g.remindersSent === 1 ? "" : "s"}` : "not invited"}
                                 {g.clarification === "REQUESTED" && " · clarification sent"}
                                 {g.unclear && <span className="ml-1 font-medium text-stone-700">· unclear</span>}
@@ -320,11 +323,11 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
                   </div>
 
                   <div>
-                    <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Inbound replies ({detail.inbound.length})</div>
+                    <div className="eyebrow mb-3">Inbound replies ({detail.inbound.length})</div>
                     {detail.inbound.length === 0 ? <p className="text-xs text-stone-500">No replies yet.</p> : (
                       <ul data-testid="inbound-list" className="space-y-1 text-xs">
                         {detail.inbound.map((r) => (
-                          <li key={r.message_id} className="rounded border border-stone-100 px-2 py-1">
+                          <li key={r.message_id} className="rounded-xl bg-stone-100 px-3 py-2">
                             <span className={`font-semibold ${INBOUND_TONE[r.status] ?? ""}`}>{r.status}</span> · {r.from_email ?? "?"}{r.guest_id ? ` (${r.guest_id})` : ""} <span className="text-stone-500">{r.note}</span>
                           </li>
                         ))}
