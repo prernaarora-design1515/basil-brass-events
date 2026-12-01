@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkAdmin } from "@/lib/live/auth";
+import { checkAccess } from "@/lib/live/auth";
 import { eventKeyOf } from "@/lib/live/config";
 import { authResponse, buildDeps, errorResponse, notConfigured } from "@/lib/live/runtime";
 import { deleteEvent, eventView, requeueFailed, runDue, startEvent, tickEvent } from "@/lib/live/service";
@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(req: Request, ctx: Ctx) {
   const { deps, config } = buildDeps();
-  const denied = checkAdmin(req, config);
+  const denied = checkAccess(req, config);
   if (denied) return authResponse(denied);
   if (!deps) return notConfigured();
   try {
@@ -25,7 +25,7 @@ export async function GET(req: Request, ctx: Ctx) {
 /** POST { action: "start" | "run" | "tick" | "requeue" } */
 export async function POST(req: Request, ctx: Ctx) {
   const { deps, config } = buildDeps();
-  const denied = checkAdmin(req, config);
+  const denied = checkAccess(req, config);
   if (denied) return authResponse(denied);
   if (!deps) return notConfigured();
   const key = eventKeyOf((await ctx.params).id);
@@ -46,7 +46,7 @@ export async function POST(req: Request, ctx: Ctx) {
 
 export async function DELETE(req: Request, ctx: Ctx) {
   const { deps, config } = buildDeps();
-  const denied = checkAdmin(req, config);
+  const denied = checkAccess(req, config);
   if (denied) return authResponse(denied);
   if (!deps) return notConfigured();
   try {
