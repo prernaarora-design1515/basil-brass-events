@@ -137,6 +137,15 @@ export type ContactDecision = { allowed: boolean; reason: string };
  * The single gatekeeper for outbound contact. The email milestone MUST call this before sending anything.
  * Opted-out and declined guests are never contactable, for any kind of message.
  */
+/** Hard ceiling on emails to one guest: 1 invitation + 2 reminders + 1 clarification + 1 final notice (confirmation OR waitlist). */
+export const MAX_EMAILS_PER_GUEST = 5;
+
+/** How many emails the system has recorded as sent to this guest. */
+export function emailsSentTo(g: GuestRecord): number {
+  return (g.initialSentAt !== null ? 1 : 0) + g.remindersSent + (g.clarificationSentAt !== null ? 1 : 0)
+    + (g.waitlistNoticeSentAt !== null ? 1 : 0) + (g.confirmationSentAt !== null ? 1 : 0);
+}
+
 export function canContact(s: EngineState, guest_id: string, kind: EmailKind, at: number): ContactDecision {
   const g = s.guests.find((x) => x.guest_id === guest_id);
   if (!g) return { allowed: false, reason: "unknown guest" };
@@ -146,6 +155,7 @@ export function canContact(s: EngineState, guest_id: string, kind: EmailKind, at
   if ((s.sendFailures?.[`${guest_id}:${kind}`] ?? 0) >= MAX_SEND_FAILURES)
     return { allowed: false, reason: `sending failed ${MAX_SEND_FAILURES} times; needs the host's attention` };
   if (s.startedAt === null) return { allowed: false, reason: "campaign not started" };
+  if (emailsSentTo(g) >= MAX_EMAILS_PER_GUEST) return { allowed: false, reason: `per-guest email cap of ${MAX_EMAILS_PER_GUEST} reached` };
 
   switch (kind) {
     case "INITIAL":
