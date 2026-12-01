@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import nodemailer from "nodemailer";
 import { checkAdmin } from "@/lib/live/auth";
 import { runDiagnostics } from "@/lib/live/diagnostics";
 import { neonQuery } from "@/lib/live/neonStore";
@@ -14,6 +15,9 @@ export async function GET(req: Request) {
   const denied = checkAdmin(req, config);
   if (denied) return authResponse(denied);
   const origin = new URL(req.url).origin;
-  const d = await runDiagnostics({ cfg: config, query: config.databaseUrl ? neonQuery(config.databaseUrl) : null, origin });
+  const gmailVerify = config.emailProvider === "gmail" && config.gmailUser && config.gmailAppPassword
+    ? () => nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: config.gmailUser, pass: config.gmailAppPassword }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 }).verify()
+    : undefined;
+  const d = await runDiagnostics({ cfg: config, query: config.databaseUrl ? neonQuery(config.databaseUrl) : null, origin, gmailVerify });
   return NextResponse.json(d);
 }
