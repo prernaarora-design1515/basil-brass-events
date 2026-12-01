@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type Part = { ready: boolean; missing: string[] };
 type Integrations = { database: Part; emailSending: Part; emailReceiving: Part; ai: Part; adminAuth: Part; cron: Part };
-type EventListItem = { event_key: string; event_id: string; event_name: string; guests: number; started: boolean; closed: boolean; closesAt: number | null };
+type EventListItem = { event_key: string; event_id: string; event_name: string; guests: number; started: boolean; closed: boolean; closesAt: number | null; finished?: boolean };
 type GuestView = {
   guest_id: string; name: string; email: string; vip: boolean; status: string; seats: number; plusOnes: number; plusOnesSpecified: boolean;
   decision: string; unclear: boolean; optedOut: boolean; clarification: string; initialSentAt: number | null; remindersSent: number; dietary: string[];
@@ -78,8 +78,33 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
     } catch { setMsg({ tone: "err", text: "Could not reach the server." }); } finally { setBusy(false); }
   }, [call]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { void load(); }, []);
+  // Built-in scheduler. Vercel's free plan only runs cron once a day, but reminders (e.g. every 15 min) and the final
+  // report (e.g. 45 min after the first email) must go out on time. While this page is open it nudges every started,
+  // unfinished event once a minute (the server decides what is due and never sends anything twice); opening the page
+  // later also catches up on anything overdue.
+  const eventsRef = useRef<EventListItem[] | null>(null);
+  eventsRef.current = events;
+  const detailKeyRef = useRef<string | null>(null);
+  detailKeyRef.current = detail?.event_key ?? null;
+  const tickDue = useCallback(async () => {
+    const due = (eventsRef.current ?? []).filter((e) => e.started && !e.finished);
+    if (!due.length) return;
+    for (const e of due) {
+      try { await fetch(`/api/events/${encodeURIComponent(e.event_key)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "tick" }) }); } catch { /* try again next minute */ }
+    }
+    try {
+      const res = await fetch("/api/events");
+      if (res.ok) setEvents(((await res.json()) as { events: EventListItem[] }).events);
+      const k = detailKeyRef.current;
+      if (k) { const r = await fetch(`/api/events/${encodeURIComponent(k)}`); if (r.ok) setDetail((await r.json()) as EventDetail); }
+    } catch { /* ignore */ }
+  }, []);
+  useEffect(() => {
+    void (async () => { await load(); await tickDue(); })();
+    const id = setInterval(() => { void tickDue(); }, 60_000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function runChecks() {
     setBusy(true); setMsg(null);
