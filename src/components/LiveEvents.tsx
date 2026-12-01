@@ -44,6 +44,7 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmStart, setConfirmStart] = useState(false);
+  const [diag, setDiag] = useState<{ name: string; status: string; detail: string }[] | null>(null);
 
   const call = useCallback(async (path: string, init: RequestInit = {}) => {
     const res = await fetch(path, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
@@ -68,6 +69,15 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
       if (typeof json.storeError === "string") setMsg({ tone: "err", text: json.storeError });
     } catch { setMsg({ tone: "err", text: "Could not reach the server." }); } finally { setBusy(false); }
   }, [call]);
+
+  async function runChecks() {
+    setBusy(true); setMsg(null);
+    try {
+      const { res, json } = await call("/api/diagnostics");
+      if (!res.ok) return fail(json, res.status);
+      setDiag(json.checks as { name: string; status: string; detail: string }[]);
+    } catch { setMsg({ tone: "err", text: "Could not reach the server." }); } finally { setBusy(false); }
+  }
 
   async function open(key: string) {
     setBusy(true); setConfirmStart(false);
@@ -123,10 +133,26 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
           <button data-testid="connect" onClick={load} disabled={busy || !token} className="rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-40">
             {busy ? "Working…" : "Connect / refresh"}
           </button>
+          <button data-testid="run-checks" onClick={runChecks} disabled={busy || !token} className="rounded-lg border border-emerald-900 px-4 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-50 disabled:opacity-40">
+            Run live checks (read-only)
+          </button>
         </div>
 
         {msg && (
           <div role="status" data-testid="live-msg" className={`break-words rounded-lg border px-4 py-3 text-sm ${msg.tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>{msg.text}</div>
+        )}
+
+        {diag && (
+          <div data-testid="live-checks">
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Live checks</div>
+            <ul className="space-y-1">
+              {diag.map((d) => (
+                <li key={d.name} className={`rounded-lg border px-3 py-2 text-sm ${d.status === "pass" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : d.status === "warn" ? "border-amber-200 bg-amber-50 text-amber-900" : "border-red-200 bg-red-50 text-red-900"}`}>
+                  <span className="font-medium">{d.status === "pass" ? "✓" : d.status === "warn" ? "!" : "✗"} {d.name}</span>: {d.detail}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {integrations && (
