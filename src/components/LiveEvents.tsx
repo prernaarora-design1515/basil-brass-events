@@ -55,7 +55,7 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
   const [diag, setDiag] = useState<{ name: string; status: string; detail: string }[] | null>(null);
 
   const call = useCallback(async (path: string, init: RequestInit = {}) => {
-    const res = await fetch(path, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
+    const res = await fetch(path, { ...init, headers: { ...(init.headers ?? {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
     const text = await res.text();
     let json: Record<string, unknown> = {};
     try { json = JSON.parse(text); } catch { /* keep empty */ }
@@ -77,6 +77,9 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
       if (typeof json.storeError === "string") setMsg({ tone: "err", text: json.storeError });
     } catch { setMsg({ tone: "err", text: "Could not reach the server." }); } finally { setBusy(false); }
   }, [call]);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, []);
 
   async function runChecks() {
     setBusy(true); setMsg(null);
@@ -132,18 +135,23 @@ export default function LiveEvents({ pendingFile, fileIsValid }: { pendingFile: 
         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">Sends real email once started</span>
       </header>
       <div className="space-y-5 p-5">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-xs font-medium text-stone-600">
-            Admin token (ADMIN_TOKEN)
-            <input data-testid="admin-token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)}
-              className="mt-1 block w-72 rounded-lg border border-stone-300 px-3 py-2 text-sm" placeholder="kept for this browser tab only" />
-          </label>
-          <button data-testid="connect" onClick={load} disabled={busy || !token} className="rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-40">
-            {busy ? "Working…" : "Connect / refresh"}
+        <div className="flex flex-wrap items-center gap-3">
+          <button data-testid="connect" onClick={load} disabled={busy} className="rounded-lg bg-emerald-900 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-40">
+            {busy ? "Working…" : "Refresh"}
           </button>
-          <button data-testid="run-checks" onClick={runChecks} disabled={busy || !token} className="rounded-lg border border-emerald-900 px-4 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-50 disabled:opacity-40">
-            Run live checks (read-only)
-          </button>
+          <details className="text-xs text-stone-500">
+            <summary className="cursor-pointer">Owner tools (not needed to use the app)</summary>
+            <div className="mt-2 flex flex-wrap items-end gap-3">
+              <label className="text-xs font-medium text-stone-600">
+                Admin token (only for the owner diagnostics)
+                <input data-testid="admin-token" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)}
+                  className="mt-1 block w-64 rounded-lg border border-stone-300 px-3 py-2 text-sm" placeholder="kept for this browser tab only" />
+              </label>
+              <button data-testid="run-checks" onClick={runChecks} disabled={busy || !token} className="rounded-lg border border-emerald-900 px-4 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-50 disabled:opacity-40">
+                Run live checks (read-only)
+              </button>
+            </div>
+          </details>
         </div>
 
         {msg && (
