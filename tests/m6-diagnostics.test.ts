@@ -61,3 +61,18 @@ describe("M6 diagnostics: read-only, honest, secret-free", () => {
     expect(d.ok).toBe(false);
   });
 });
+
+import { integrationStatus, isBareDomain } from "../src/lib/live/config";
+describe("M6: a malformed RESEND_INBOUND_DOMAIN can never be used as a reply-to domain", () => {
+  it("accepts bare domains only", () => {
+    for (const ok of ["abc123.resend.app", "einaraanar.resend.app", "mail.example.com"]) expect(isBareDomain(ok), ok).toBe(true);
+    for (const bad of ["<anything>@einaraanar.resend.app", "rsvp@x.com", "https://x.resend.app", "x.resend.app/", "a b.com", "localhost", ""]) expect(isBareDomain(bad), bad).toBe(false);
+  });
+  it("marks sending as not ready (so Start campaign is refused) and the diagnostics fail", async () => {
+    const bad = getConfig({ ...ENV, RESEND_INBOUND_DOMAIN: "<anything>@einaraanar.resend.app" });
+    expect(integrationStatus(bad).emailSending.ready).toBe(false);
+    const f = (async () => json({ data: [] })) as unknown as typeof fetch;
+    const r = await checkResend(bad, null, f);
+    expect(r.find((x) => x.name === "inbound domain")!.status).toBe("fail");
+  });
+});
